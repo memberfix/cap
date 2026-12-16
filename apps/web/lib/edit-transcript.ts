@@ -26,6 +26,9 @@ export type EditTranscriptBackfillStatus = {
 
 const MAX_CUT_PADDING_MS = 80;
 const MIN_PLAYABLE_DURATION_MS = 50;
+const MIN_SILENCE_MS = 1_000;
+const SILENCE_PADDING_MS = 250;
+const MIN_SILENCE_CUT_MS = 200;
 const UNKNOWN_SPEECH_MODEL = "unknown";
 
 export type EditTranscriptWord = {
@@ -65,6 +68,11 @@ export type FillerCutPlan = {
 	ranges: TranscriptCutPlan[];
 	fillerCount: number;
 	skippedCount: number;
+};
+
+export type SilenceCutPlan = {
+	ranges: { startMs: number; endMs: number }[];
+	removedMs: number;
 };
 
 export type AssemblyAIEditWord = {
@@ -657,6 +665,62 @@ export function planFillerCuts(
 		fillerCount: ranges.length + skippedCount,
 		skippedCount,
 	};
+}
+
+function getKeptMs(
+	startMs: number,
+	endMs: number,
+	keepRanges: readonly VideoEditRange[],
+) {
+	return keepRanges.reduce(
+		(total, range) =>
+			total +
+			Math.max(
+				0,
+				Math.min(endMs, range.end * 1000) -
+					Math.max(startMs, range.start * 1000),
+			),
+		0,
+	);
+}
+
+/**
+ * Pauses of a second or more between the words that are still in the edit.
+ * Words already cut do not split a pause, so "... um ..." becomes one cut.
+ */
+export function planSilenceCuts(
+	words: readonly EditTranscriptWord[],
+	durationMs: number,
+	keepRanges: readonly VideoEditRange[],
+): SilenceCutPlan {
+	const deletedIds = getDeletedTranscriptWordIds(words, keepRanges);
+	const keptWords = words.filter((word) => !deletedIds.has(word.id));
+	const ranges: SilenceCutPlan["ranges"] = [];
+	let removedMs = 0;
+	if (keptWords.length === 0 || !Number.isFinite(durationMs))
+		return { ranges, removedMs };
+
+	const addPause = (startMs: number, endMs: number) => {
+		const keptMs = getKeptMs(startMs, endMs, keepRanges);
+		if (keptMs < MIN_SILENCE_CUT_MS) return;
+		ranges.push({ startMs, endMs });
+		removedMs += keptMs;
+	};
+
+	let previousMaxEnd = 0;
+	for (const [index, word] of keptWords.entries()) {
+		if (word.startMs - previousMaxEnd >= MIN_SILENCE_MS) {
+			addPause(
+				index === 0 ? 0 : previousMaxEnd + SILENCE_PADDING_MS,
+				word.startMs - SILENCE_PADDING_MS,
+			);
+		}
+		previousMaxEnd = Math.max(previousMaxEnd, word.endMs);
+	}
+	if (durationMs - previousMaxEnd >= MIN_SILENCE_MS)
+		addPause(previousMaxEnd + SILENCE_PADDING_MS, durationMs);
+
+	return { ranges, removedMs };
 }
 
 export function getDeletedTranscriptWordIds(

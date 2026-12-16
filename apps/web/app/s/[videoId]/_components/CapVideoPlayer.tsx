@@ -17,6 +17,7 @@ import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import type { ShareCallToAction } from "@/lib/share-call-to-action";
 import CommentStamp from "./CommentStamp";
 import { CallToActionOverlay } from "./call-to-action/CallToActionOverlay";
+import { getCaptionSizeClass, useCaptionSize } from "./caption-size";
 import { bindCaptionTrackCueText } from "./caption-tracks";
 import { resolveInitialPlaybackUrl } from "./initial-playback-url";
 import {
@@ -189,6 +190,7 @@ export function CapVideoPlayer({
 	callToAction = null,
 }: Props) {
 	const [currentCue, setCurrentCue] = useState<string>("");
+	const [captionSize, setCaptionSize] = useCaptionSize();
 	const [controlsVisible, setControlsVisible] = useState(false);
 	const [mainControlsVisible, setMainControlsVisible] = useState(false);
 	const [toggleCaptions, setToggleCaptions] = useState(!captionsInitiallyOff);
@@ -1038,8 +1040,8 @@ export function CapVideoPlayer({
 			{currentCue && toggleCaptions && (
 				<div
 					className={clsx(
-						"absolute left-1/2 transform -translate-x-1/2 text-sm sm:text-xl z-40 pointer-events-none bg-black/80 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-center transition-all duration-300 ease-in-out",
-						"max-w-[90%] sm:max-w-[480px] md:max-w-[600px]",
+						"absolute left-1/2 transform -translate-x-1/2 max-w-[90%] z-40 pointer-events-none bg-black/80 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-md text-center transition-all duration-300 ease-in-out",
+						getCaptionSizeClass(captionSize),
 						controlsVisible || videoRef.current?.paused
 							? "bottom-16 sm:bottom-24"
 							: "bottom-3 sm:bottom-12",
@@ -1179,6 +1181,8 @@ export function CapVideoPlayer({
 									availableCaptions={availableCaptions}
 									isCaptionLoading={isCaptionLoading}
 									hasCaptions={hasCaptions}
+									captionSize={captionSize}
+									onCaptionSizeChange={setCaptionSize}
 								/>
 								<MediaPlayerPiP
 									className={docked ? "max-sm:hidden" : undefined}

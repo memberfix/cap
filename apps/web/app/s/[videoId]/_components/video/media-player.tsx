@@ -59,6 +59,11 @@ import {
 	normalizePlaybackSpeed,
 	PLAYBACK_SPEEDS,
 } from "@/lib/playback-speed";
+import {
+	CAPTION_SIZES,
+	type CaptionSize,
+	DEFAULT_CAPTION_SIZE,
+} from "../caption-size";
 import { seekLength } from "../early-length";
 import { Badge } from "./badge";
 import { Button as PlayerButton } from "./button";
@@ -3514,6 +3519,8 @@ interface MediaPlayerSettingsProps extends MediaPlayerPlaybackSpeedProps {
 	availableCaptions?: CaptionOption[];
 	isCaptionLoading?: boolean;
 	hasCaptions?: boolean;
+	captionSize?: CaptionSize;
+	onCaptionSizeChange?: (size: CaptionSize) => void;
 }
 
 function MediaPlayerSettings(props: MediaPlayerSettingsProps) {
@@ -3535,6 +3542,8 @@ function MediaPlayerSettings(props: MediaPlayerSettingsProps) {
 		availableCaptions = [],
 		isCaptionLoading = false,
 		hasCaptions = false,
+		captionSize = DEFAULT_CAPTION_SIZE,
+		onCaptionSizeChange,
 		...settingsProps
 	} = props;
 
@@ -3776,6 +3785,31 @@ function MediaPlayerSettings(props: MediaPlayerSettingsProps) {
 								>
 									{caption.name}
 									{captionLanguage === caption.code && <CheckIcon />}
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
+				)}
+				{hasCaptions && onCaptionSizeChange && (
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger>
+							<span className="flex-1">Caption size</span>
+							<Badge variant="outline" className="rounded">
+								{
+									CAPTION_SIZES.find((size) => size.value === captionSize)
+										?.label
+								}
+							</Badge>
+						</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent>
+							{CAPTION_SIZES.map((size) => (
+								<DropdownMenuItem
+									key={size.value}
+									className="justify-between"
+									onSelect={() => onCaptionSizeChange(size.value)}
+								>
+									{size.label}
+									{captionSize === size.value && <CheckIcon />}
 								</DropdownMenuItem>
 							))}
 						</DropdownMenuSubContent>

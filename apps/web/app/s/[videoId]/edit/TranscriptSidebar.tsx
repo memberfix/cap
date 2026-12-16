@@ -36,6 +36,7 @@ import {
 	isFillerWord,
 	normalizeTranscriptSelection,
 	planFillerCuts,
+	planSilenceCuts,
 	planTranscriptCut,
 } from "@/lib/edit-transcript";
 import { formatClock } from "@/lib/player-time";
@@ -310,6 +311,15 @@ export function TranscriptSidebar({
 			).length ?? 0,
 		[deletedWordIds, transcript],
 	);
+	const silencePlan = useMemo(
+		() =>
+			planSilenceCuts(
+				transcript?.words ?? [],
+				transcript?.durationMs ?? 0,
+				keepRanges,
+			),
+		[keepRanges, transcript],
+	);
 	const searchMatches = useMemo(() => {
 		const query = deferredSearchQuery.trim().toLocaleLowerCase();
 		if (!transcript || !query) return [];
@@ -455,6 +465,16 @@ export function TranscriptSidebar({
 		onDeleteRanges,
 		transcript,
 	]);
+
+	const deleteSilences = useCallback(() => {
+		const count = silencePlan.ranges.length;
+		if (count === 0) return;
+		onDeleteRanges(toVideoRanges(silencePlan.ranges));
+		clearSelection();
+		toast.success(
+			`Removed ${count} silence${count === 1 ? "" : "s"}, ${(silencePlan.removedMs / 1000).toFixed(1)} seconds shorter.`,
+		);
+	}, [clearSelection, onDeleteRanges, silencePlan]);
 
 	const moveSearchMatch = useCallback(
 		(direction: -1 | 1) => {
@@ -641,23 +661,41 @@ export function TranscriptSidebar({
 							{transcript.words.length} words
 						</p>
 					</div>
-					{availableFillerCount > 0 && (
-						<button
-							type="button"
-							onClick={deleteFillers}
-							onMouseEnter={() => setPreviewFillers(true)}
-							onMouseLeave={() => setPreviewFillers(false)}
-							onFocus={() => setPreviewFillers(true)}
-							onBlur={() => setPreviewFillers(false)}
-							className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-gray-4 bg-gray-1 pl-2.5 pr-1 text-[11px] font-medium text-gray-11 transition hover:border-red-100 hover:bg-red-50 hover:text-red-400"
-						>
-							Remove fillers
-							<span className="rounded-full bg-gray-3 px-1.5 py-px text-[10px] font-semibold tabular-nums text-gray-11 transition group-hover:bg-red-300/15 group-hover:text-red-400">
-								{availableFillerCount}
-							</span>
-						</button>
-					)}
 				</div>
+
+				{(availableFillerCount > 0 || silencePlan.ranges.length > 0) && (
+					<div className="mt-2.5 flex flex-wrap gap-1.5">
+						{availableFillerCount > 0 && (
+							<button
+								type="button"
+								onClick={deleteFillers}
+								onMouseEnter={() => setPreviewFillers(true)}
+								onMouseLeave={() => setPreviewFillers(false)}
+								onFocus={() => setPreviewFillers(true)}
+								onBlur={() => setPreviewFillers(false)}
+								className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-gray-4 bg-gray-1 pl-2.5 pr-1 text-[11px] font-medium text-gray-11 transition hover:border-red-100 hover:bg-red-50 hover:text-red-400"
+							>
+								Remove fillers
+								<span className="rounded-full bg-gray-3 px-1.5 py-px text-[10px] font-semibold tabular-nums text-gray-11 transition group-hover:bg-red-300/15 group-hover:text-red-400">
+									{availableFillerCount}
+								</span>
+							</button>
+						)}
+						{silencePlan.ranges.length > 0 && (
+							<button
+								type="button"
+								onClick={deleteSilences}
+								title="Cuts every pause of a second or more. It listens for words only, so check the parts where you show something without talking."
+								className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-gray-4 bg-gray-1 pl-2.5 pr-1 text-[11px] font-medium text-gray-11 transition hover:border-red-100 hover:bg-red-50 hover:text-red-400"
+							>
+								Remove silences
+								<span className="rounded-full bg-gray-3 px-1.5 py-px text-[10px] font-semibold tabular-nums text-gray-11 transition group-hover:bg-red-300/15 group-hover:text-red-400">
+									{silencePlan.ranges.length}
+								</span>
+							</button>
+						)}
+					</div>
+				)}
 
 				<div className="mt-3 flex h-8 items-center gap-2 rounded-lg bg-gray-3 px-2.5 ring-1 ring-transparent transition focus-within:bg-gray-1 focus-within:ring-blue-500/50">
 					<Search className="size-3.5 shrink-0 text-gray-9" />

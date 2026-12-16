@@ -10,6 +10,7 @@ import {
 	normalizeTranscriptSelection,
 	parseEditTranscript,
 	planFillerCuts,
+	planSilenceCuts,
 	planTranscriptCut,
 	remapEditTranscriptThroughSpec,
 	serializeEditTranscript,
@@ -203,6 +204,57 @@ describe("edit transcript", () => {
 			ranges: [],
 			fillerCount: 1,
 			skippedCount: 1,
+		});
+	});
+
+	describe("silences", () => {
+		const transcript = createEditTranscript(
+			{
+				words: [
+					{ text: "Hello", start: 2_000, end: 2_500 },
+					{ text: "there", start: 3_000, end: 3_500 },
+					{ text: "um", start: 5_000, end: 5_500 },
+					{ text: "bye", start: 7_000, end: 7_500 },
+				],
+			},
+			10_000,
+		);
+		const whole = [{ start: 0, end: 10 }];
+
+		it("cuts long pauses and leaves a little air around speech", () => {
+			expect(planSilenceCuts(transcript.words, 10_000, whole)).toEqual({
+				ranges: [
+					{ startMs: 0, endMs: 1_750 },
+					{ startMs: 3_750, endMs: 4_750 },
+					{ startMs: 5_750, endMs: 6_750 },
+					{ startMs: 7_750, endMs: 10_000 },
+				],
+				removedMs: 6_000,
+			});
+		});
+
+		it("joins the pauses around a filler that is already cut", () => {
+			const plan = planSilenceCuts(transcript.words, 10_000, [
+				{ start: 0, end: 4.92 },
+				{ start: 5.58, end: 10 },
+			]);
+			expect(plan.ranges[1]).toEqual({ startMs: 3_750, endMs: 6_750 });
+		});
+
+		it("finds nothing left after the cuts are made", () => {
+			const kept = [
+				{ start: 1.75, end: 3.75 },
+				{ start: 4.75, end: 5.75 },
+				{ start: 6.75, end: 7.75 },
+			];
+			expect(planSilenceCuts(transcript.words, 10_000, kept)).toEqual({
+				ranges: [],
+				removedMs: 0,
+			});
+		});
+
+		it("never cuts a video without words", () => {
+			expect(planSilenceCuts([], 10_000, whole).ranges).toEqual([]);
 		});
 	});
 
