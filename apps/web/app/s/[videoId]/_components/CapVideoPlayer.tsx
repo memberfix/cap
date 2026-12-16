@@ -1182,7 +1182,7 @@ export function CapVideoPlayer({
 									isCaptionLoading={isCaptionLoading}
 									hasCaptions={hasCaptions}
 									captionSize={captionSize}
-									onCaptionSizeChange={setCaptionSize}
+									onCaptionSizeChange={captionsSrc ? setCaptionSize : undefined}
 								/>
 								<MediaPlayerPiP
 									className={docked ? "max-sm:hidden" : undefined}

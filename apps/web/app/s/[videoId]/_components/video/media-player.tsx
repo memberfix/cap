@@ -3790,7 +3790,7 @@ function MediaPlayerSettings(props: MediaPlayerSettingsProps) {
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>
 				)}
-				{hasCaptions && onCaptionSizeChange && (
+				{onCaptionSizeChange && (
 					<DropdownMenuSub>
 						<DropdownMenuSubTrigger>
 							<span className="flex-1">Caption size</span>

@@ -28,7 +28,6 @@ const MAX_CUT_PADDING_MS = 80;
 const MIN_PLAYABLE_DURATION_MS = 50;
 const MIN_SILENCE_MS = 1_000;
 const SILENCE_PADDING_MS = 250;
-const MIN_SILENCE_CUT_MS = 200;
 const UNKNOWN_SPEECH_MODEL = "unknown";
 
 export type EditTranscriptWord = {
@@ -686,7 +685,8 @@ function getKeptMs(
 
 /**
  * Pauses of a second or more between the words that are still in the edit.
- * Words already cut do not split a pause, so "... um ..." becomes one cut.
+ * Words already cut do not split a pause, so "... um ..." becomes one cut, and
+ * time already cut does not count towards the second.
  */
 export function planSilenceCuts(
 	words: readonly EditTranscriptWord[],
@@ -700,17 +700,24 @@ export function planSilenceCuts(
 	if (keptWords.length === 0 || !Number.isFinite(durationMs))
 		return { ranges, removedMs };
 
-	const addPause = (startMs: number, endMs: number) => {
-		const keptMs = getKeptMs(startMs, endMs, keepRanges);
-		if (keptMs < MIN_SILENCE_CUT_MS) return;
+	const addPause = (
+		pauseStartMs: number,
+		pauseEndMs: number,
+		startMs: number,
+		endMs: number,
+	) => {
+		if (getKeptMs(pauseStartMs, pauseEndMs, keepRanges) < MIN_SILENCE_MS)
+			return;
 		ranges.push({ startMs, endMs });
-		removedMs += keptMs;
+		removedMs += getKeptMs(startMs, endMs, keepRanges);
 	};
 
 	let previousMaxEnd = 0;
 	for (const [index, word] of keptWords.entries()) {
 		if (word.startMs - previousMaxEnd >= MIN_SILENCE_MS) {
 			addPause(
+				previousMaxEnd,
+				word.startMs,
 				index === 0 ? 0 : previousMaxEnd + SILENCE_PADDING_MS,
 				word.startMs - SILENCE_PADDING_MS,
 			);
@@ -718,7 +725,12 @@ export function planSilenceCuts(
 		previousMaxEnd = Math.max(previousMaxEnd, word.endMs);
 	}
 	if (durationMs - previousMaxEnd >= MIN_SILENCE_MS)
-		addPause(previousMaxEnd + SILENCE_PADDING_MS, durationMs);
+		addPause(
+			previousMaxEnd,
+			durationMs,
+			previousMaxEnd + SILENCE_PADDING_MS,
+			durationMs,
+		);
 
 	return { ranges, removedMs };
 }

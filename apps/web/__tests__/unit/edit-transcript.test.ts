@@ -253,6 +253,24 @@ describe("edit transcript", () => {
 			});
 		});
 
+		it("leaves a pause that a filler cut already made short", () => {
+			const { words } = createEditTranscript(
+				{
+					words: [
+						{ text: "so", start: 0, end: 1_000 },
+						{ text: "um", start: 1_500, end: 1_900 },
+						{ text: "yes", start: 2_400, end: 3_000 },
+					],
+				},
+				3_000,
+			);
+			const kept = [
+				{ start: 0, end: 1.42 },
+				{ start: 1.98, end: 3 },
+			];
+			expect(planSilenceCuts(words, 3_000, kept).ranges).toEqual([]);
+		});
+
 		it("never cuts a video without words", () => {
 			expect(planSilenceCuts([], 10_000, whole).ranges).toEqual([]);
 		});
