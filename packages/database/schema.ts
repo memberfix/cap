@@ -500,6 +500,7 @@ export const videos = mysqlTable(
 			defaultPlaybackSpeed?: number;
 			callToAction?: VideoCallToAction;
 			linkAccess?: "anyone";
+			personal?: boolean;
 		}>(),
 		transcriptionStatus: varchar("transcriptionStatus", { length: 255 }).$type<
 			"PROCESSING" | "COMPLETE" | "ERROR" | "SKIPPED" | "NO_AUDIO"
