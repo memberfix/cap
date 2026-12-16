@@ -23,7 +23,7 @@ import {
 	videoUploads,
 } from "@cap/database/schema";
 import { Folder, Space, User } from "@cap/web-domain";
-import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { start } from "workflow/api";
 import { requireOrganizationSettingsManager } from "@/actions/organization/authorization";
 import {
@@ -62,6 +62,7 @@ type SourceMembership = {
 	storageIntegrationOrganizationId: string | null;
 	uploadPhase: typeof videoUploads.$inferSelect.phase | null;
 	isPersonal: boolean;
+	isVisible: boolean;
 };
 
 function requireValidSource(source: ContentTransferSource) {
@@ -201,6 +202,10 @@ async function getSourceMemberships(
 		storageIntegrationOrganizationId: storageIntegrations.organizationId,
 		uploadPhase: videoUploads.phase,
 		isPersonal: capIsPersonal().mapWith(Boolean),
+		isVisible: (source.type === "organization"
+			? sql<boolean>`TRUE`
+			: sql<boolean>`${spaceVideoIsVisible(user.id)}`
+		).mapWith(Boolean),
 	};
 
 	if (source.type === "organization") {
@@ -543,8 +548,7 @@ export async function getContentTransferPreview(input: {
 	const user = await requireContentManager();
 	const state = await buildTransferState({ user, ...input });
 	const visibleMemberships = state.memberships.filter(
-		(membership) =>
-			!membership.isPersonal || membership.sourceOwnerId === user.id,
+		(membership) => membership.isVisible,
 	);
 	const ownerEmails = new Set(
 		visibleMemberships.map((membership) => membership.ownerEmail),

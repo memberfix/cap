@@ -76,7 +76,7 @@ export const SelectedCapsBar = ({
 								<span className="hidden sm:inline">
 									cap{selectedCaps.length !== 1 ? "s" : ""}
 								</span>
-								selected
+								<span className="sr-only sm:not-sr-only">selected</span>
 							</div>
 							{moveLocation && moveRootLabel && (
 								<p className="hidden text-xs truncate sm:block text-gray-10">

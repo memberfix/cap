@@ -34,6 +34,10 @@ vi.mock("@cap/database", () => ({
 		return fixture.database;
 	},
 }));
+vi.mock("workflow/api", () => ({ start: vi.fn() }));
+vi.mock("@/workflows/transfer-organization-content", () => ({
+	transferOrganizationContentWorkflow: vi.fn(),
+}));
 vi.mock("@cap/database/auth/session", () => ({
 	getCurrentUser: async () => fixture.user,
 }));
@@ -58,6 +62,10 @@ const { canViewCapAnalytics } = await import("@/lib/cap-analytics-access");
 const { getSpaceVideoIds } = await import("@/actions/spaces/get-space-videos");
 const { getFolderVideoIds } = await import(
 	"@/actions/folders/get-folder-videos"
+);
+
+const { getContentTransferFolders, getContentTransferPreview } = await import(
+	"@/actions/organization/content-transfer"
 );
 
 const databaseUrl = process.env.CAP_PERSONAL_TEST_DATABASE_URL;
@@ -289,12 +297,44 @@ describe.runIf(databaseUrl)("Personal Caps on MySQL", () => {
 		expect(space?.caps).toBe(seesPersonal ? 3 : 1);
 	});
 
+	const setPrivacy = (privacy: "Public" | "Private") =>
+		database()
+			.update(Db.spaces)
+			.set({ privacy })
+			.where(eq(Db.spaces.id, spaceId));
+
+	it.each([
+		["Private", 0],
+		["Public", 1],
+	] as const)(
+		"blocks the admin transfer in a %s space and counts %i Caps",
+		async (privacy, visible) => {
+			fixture.user = { id: orgAdmin, activeOrganizationId: orgId };
+			const source = { type: "space" as const, spaceId };
+			await setPrivacy(privacy);
+			try {
+				const rows = await getContentTransferFolders(source);
+				expect(rows.find((row) => row.id === folderId)?.videoCount).toBe(
+					visible,
+				);
+				const preview = await getContentTransferPreview({
+					source,
+					sourceRootFolderId: folderId,
+					targetUserId: spaceMember,
+				});
+				expect(preview.videoCount).toBe(visible);
+				expect(preview.ownerCount).toBe(visible);
+				expect(preview.blockedReasons).toContain(
+					"This folder contains content that only its owner can move",
+				);
+				expect(JSON.stringify(preview)).not.toContain(inFolder);
+			} finally {
+				await setPrivacy("Private");
+			}
+		},
+	);
+
 	it("shows it in a public space, where the owner shared it with everyone", async () => {
-		const setPrivacy = (privacy: "Public" | "Private") =>
-			database()
-				.update(Db.spaces)
-				.set({ privacy })
-				.where(eq(Db.spaces.id, spaceId));
 		fixture.user = { id: orgAdmin, activeOrganizationId: orgId };
 		await setPrivacy("Public");
 		try {
