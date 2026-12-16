@@ -1,5 +1,8 @@
 import { db } from "@cap/database";
-import { capIsPersonal } from "@cap/database/personal-caps";
+import {
+	capIsPersonal,
+	spaceVideoIsVisible,
+} from "@cap/database/personal-caps";
 import { comments, spaceVideos, videos } from "@cap/database/schema";
 import { Tinybird } from "@cap/web-backend";
 import type { User } from "@cap/web-domain";
@@ -154,11 +157,16 @@ const withTinybirdFallback = <Row>(
 		}),
 	);
 
-const getSpaceVideoIds = async (spaceId: SpaceOrOrgId): Promise<VideoId[]> => {
+const getSpaceVideoIds = async (
+	spaceId: SpaceOrOrgId,
+	viewerId: User.UserId,
+): Promise<VideoId[]> => {
 	const rows = await db()
 		.select({ videoId: spaceVideos.videoId })
 		.from(spaceVideos)
-		.where(eq(spaceVideos.spaceId, spaceId));
+		.where(
+			and(eq(spaceVideos.spaceId, spaceId), spaceVideoIsVisible(viewerId)),
+		);
 	return rows.map((row) => row.videoId);
 };
 
@@ -172,7 +180,7 @@ export const getOrgAnalyticsData = async (
 	const typedOrgId = orgId as OrgId;
 
 	const spaceVideoIds = spaceId
-		? await getSpaceVideoIds(spaceId as SpaceOrOrgId)
+		? await getSpaceVideoIds(spaceId as SpaceOrOrgId, viewerId)
 		: undefined;
 	const capVideoIds = capId ? [capId as VideoId] : undefined;
 	const videoIds = capVideoIds || spaceVideoIds;

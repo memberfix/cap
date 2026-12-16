@@ -425,7 +425,7 @@ export const getChildFolders = Effect.fn(function* (
 					SELECT COUNT(*) FROM ${spaceVideos}
 					WHERE ${spaceVideos.folderId} = ${folders.id}
 						AND ${spaceVideos.spaceId} = ${root.spaceId}
-						AND ${spaceVideoIsVisible(user.id, root.spaceId)}
+						AND ${spaceVideoIsVisible(user.id)}
 				)`
 			: root.variant === "org"
 				? sql<number>`(

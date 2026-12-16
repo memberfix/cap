@@ -2,9 +2,10 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { spaceVideoIsVisible } from "@cap/database/personal-caps";
 import { folders, sharedVideos, spaceVideos } from "@cap/database/schema";
 import type { Folder, Space, Video } from "@cap/web-domain";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { canViewFolder } from "@/actions/folders/folder-access";
 
 export async function getFolderVideoIds(
@@ -45,7 +46,12 @@ export async function getFolderVideoIds(
 			: await db()
 					.select({ id: spaceVideos.videoId })
 					.from(spaceVideos)
-					.where(eq(spaceVideos.folderId, folderId));
+					.where(
+						and(
+							eq(spaceVideos.folderId, folderId),
+							spaceVideoIsVisible(user.id),
+						),
+					);
 
 		return {
 			success: true,

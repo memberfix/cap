@@ -73,7 +73,7 @@ async function fetchFolders(
 			createdAt: folders.createdAt,
 			videoCount: sql<number>`(
           SELECT COUNT(*) FROM ${table} WHERE ${table}.folderId = folders.id
-            AND ${allSpacesEntry ? sql`TRUE` : spaceVideoIsVisible(userId, spaceId)}
+            AND ${allSpacesEntry ? sql`TRUE` : spaceVideoIsVisible(userId)}
         )`,
 		})
 		.from(folders)

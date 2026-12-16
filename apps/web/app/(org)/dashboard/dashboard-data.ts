@@ -1,5 +1,6 @@
 import { db } from "@cap/database";
 import type { userSelectProps } from "@cap/database/auth/session";
+import { spaceVideoIsVisible } from "@cap/database/personal-caps";
 import {
 	notifications,
 	organizationInvites,
@@ -202,6 +203,7 @@ function loadSpaces(
         )`,
 						videoCount: sql<number>`(
           SELECT COUNT(*) FROM space_videos WHERE space_videos.spaceId = spaces.id
+            AND ${spaceVideoIsVisible(user.id)}
         )`,
 					})
 					.from(spaces)

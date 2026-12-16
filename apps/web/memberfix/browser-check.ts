@@ -78,7 +78,8 @@ try {
 		await owner.goto(`${base}/s/${cap.id}`);
 		const button = owner.getByRole("button", { name: /^Personal: (on|off)$/ });
 		await button.waitFor();
-		if ((await button.textContent())?.includes("on")) personal.push(cap.name);
+		if ((await button.getAttribute("aria-pressed")) === "true")
+			personal.push(cap.name);
 	}
 	assert.equal(personal.length, 2, "two Caps show Personal: on");
 	const open = caps.filter((cap) => !personal.includes(cap.name));

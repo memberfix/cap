@@ -28,23 +28,21 @@ export const capIsPersonal = (): SQL<boolean> =>
 export const capIsNotPersonalForOthers = (userId: User.UserId) =>
 	or(eq(videos.ownerId, userId), sql`NOT (${capIsPersonal()})`);
 
-// An organization admin can open a space without being in it. Being in it means
-// having created it or being listed as a member, as in getEffectiveSpaceRole.
+// An organization admin can open a private space without being in it. Being in it
+// means having created it or being listed as a member, as in getEffectiveSpaceRole.
 export const capIsVisibleInSpace = (
 	userId: User.UserId,
-	spaceId: Space.SpaceIdOrOrganisationId,
+	spaceId: Space.SpaceIdOrOrganisationId | typeof spaceVideos.spaceId,
 ) =>
 	or(
 		capIsNotPersonalForOthers(userId),
-		sql`EXISTS (SELECT 1 FROM ${spaces} WHERE ${spaces.id} = ${spaceId} AND ${spaces.createdById} = ${userId})`,
+		sql`EXISTS (SELECT 1 FROM ${spaces} WHERE ${spaces.id} = ${spaceId} AND (${spaces.createdById} = ${userId} OR ${spaces.privacy} = 'Public'))`,
 		sql`EXISTS (SELECT 1 FROM ${spaceMembers} WHERE ${spaceMembers.spaceId} = ${spaceId} AND ${spaceMembers.userId} = ${userId})`,
 	);
 
-export const spaceVideoIsVisible = (
-	userId: User.UserId,
-	spaceId: Space.SpaceIdOrOrganisationId,
-) =>
-	sql`EXISTS (SELECT 1 FROM ${videos} WHERE ${videos.id} = ${spaceVideos.videoId} AND ${capIsVisibleInSpace(userId, spaceId)})`;
+// For queries that read from spaceVideos, also as a subquery per space.
+export const spaceVideoIsVisible = (userId: User.UserId) =>
+	sql`EXISTS (SELECT 1 FROM ${videos} WHERE ${videos.id} = ${spaceVideos.videoId} AND ${capIsVisibleInSpace(userId, spaceVideos.spaceId)})`;
 
 type PersonalCapsInput = {
 	ownerId: User.UserId;

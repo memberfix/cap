@@ -8,7 +8,7 @@ import {
 	User,
 	Video,
 } from "@cap/web-domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import { Effect, Layer } from "effect";
 import { createPool, type Pool } from "mysql2/promise";
@@ -50,13 +50,15 @@ vi.mock("@cap/web-backend", async () => {
 	return { Database, ImageUploads, Effect, resolveEffectiveVideoRules };
 });
 
-const { capIsVisibleInSpace, setPersonalCaps } = await import(
-	"@cap/database/personal-caps"
-);
+const { capIsVisibleInSpace, setPersonalCaps, spaceVideoIsVisible } =
+	await import("@cap/database/personal-caps");
 const { Database, ImageUploads } = await import("@cap/web-backend");
 const { getChildFolders, getVideosByFolderId } = await import("@/lib/folder");
 const { canViewCapAnalytics } = await import("@/lib/cap-analytics-access");
 const { getSpaceVideoIds } = await import("@/actions/spaces/get-space-videos");
+const { getFolderVideoIds } = await import(
+	"@/actions/folders/get-folder-videos"
+);
 
 const databaseUrl = process.env.CAP_PERSONAL_TEST_DATABASE_URL;
 const id = () => randomUUID().replaceAll("-", "").slice(0, 15);
@@ -263,6 +265,42 @@ describe.runIf(databaseUrl)("Personal Caps on MySQL", () => {
 			viewer,
 		);
 		expect(children[0]?.videoCount).toBe(seesPersonal ? 1 : 0);
+
+		fixture.user = { id: viewer, activeOrganizationId: orgId };
+		await expect(getFolderVideoIds(folderId, spaceId)).resolves.toEqual({
+			success: true,
+			data: seesPersonal ? [inFolder] : [],
+		});
+
+		const [space] = await database()
+			.select({
+				caps: sql<number>`(SELECT COUNT(*) FROM ${Db.spaceVideos} WHERE ${Db.spaceVideos.spaceId} = ${Db.spaces.id} AND ${spaceVideoIsVisible(viewer)})`.mapWith(
+					Number,
+				),
+			})
+			.from(Db.spaces)
+			.innerJoin(
+				Db.organizations,
+				eq(Db.organizations.id, Db.spaces.organizationId),
+			)
+			.where(eq(Db.spaces.id, spaceId));
+		expect(space?.caps).toBe(seesPersonal ? 3 : 1);
+	});
+
+	it("shows it in a public space, where the owner shared it with everyone", async () => {
+		const setPrivacy = (privacy: "Public" | "Private") =>
+			database()
+				.update(Db.spaces)
+				.set({ privacy })
+				.where(eq(Db.spaces.id, spaceId));
+		fixture.user = { id: orgAdmin, activeOrganizationId: orgId };
+		await setPrivacy("Public");
+		try {
+			const result = await getSpaceVideoIds(spaceId);
+			expect(result.data).toContain(personal);
+		} finally {
+			await setPrivacy("Private");
+		}
 	});
 
 	it("leaves a Personal Cap out of the admin's space picker", async () => {

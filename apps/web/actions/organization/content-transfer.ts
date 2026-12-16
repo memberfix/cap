@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { nanoId } from "@cap/database/helpers";
-import { capIsPersonal } from "@cap/database/personal-caps";
+import {
+	capIsPersonal,
+	spaceVideoIsVisible,
+} from "@cap/database/personal-caps";
 import {
 	agentApiOperations,
 	folders,
@@ -269,6 +272,7 @@ async function getSourceFolderVideoCounts(
 							and(
 								eq(spaceVideos.spaceId, Space.SpaceId.make(source.spaceId)),
 								inArray(spaceVideos.folderId, folderIdChunk),
+								spaceVideoIsVisible(user.id),
 							),
 						)
 						.groupBy(spaceVideos.folderId);
@@ -538,8 +542,12 @@ export async function getContentTransferPreview(input: {
 }) {
 	const user = await requireContentManager();
 	const state = await buildTransferState({ user, ...input });
+	const visibleMemberships = state.memberships.filter(
+		(membership) =>
+			!membership.isPersonal || membership.sourceOwnerId === user.id,
+	);
 	const ownerEmails = new Set(
-		state.memberships.map((membership) => membership.ownerEmail),
+		visibleMemberships.map((membership) => membership.ownerEmail),
 	);
 
 	return {
@@ -547,7 +555,7 @@ export async function getContentTransferPreview(input: {
 		sourceFolderPath: state.sourceRoot.path,
 		target: state.target,
 		folderCount: state.subtree.length,
-		videoCount: state.memberships.length,
+		videoCount: visibleMemberships.length,
 		ownerCount: ownerEmails.size,
 		publicFolderCount: state.subtree.filter((folder) => folder.public).length,
 		foldersToCreate: state.previewFolderPlan.filter((plan) => plan.create)

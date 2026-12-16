@@ -1,5 +1,8 @@
 import { developerVideoTakenDownSql } from "@cap/database/developer-video-takedown";
-import { capIsNotPersonalForOthers } from "@cap/database/personal-caps";
+import {
+	capIsNotPersonalForOthers,
+	spaceVideoIsVisible,
+} from "@cap/database/personal-caps";
 import * as Db from "@cap/database/schema";
 import {
 	type Folder,
@@ -369,6 +372,7 @@ export class AgentManagement extends Effect.Service<AgentManagement>()(
 								capCount: sql<number>`(
 									SELECT COUNT(*) FROM ${Db.spaceVideos}
 									WHERE ${Db.spaceVideos.spaceId} = ${Db.spaces.id}
+										AND ${spaceVideoIsVisible(userId)}
 								)`.mapWith(Number),
 								folderCount: sql<number>`(
 									SELECT COUNT(*) FROM ${Db.folders}
