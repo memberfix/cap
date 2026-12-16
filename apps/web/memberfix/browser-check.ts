@@ -42,7 +42,7 @@ async function selectCaps(
 ) {
 	for (let selected = 1; selected <= count; selected++) {
 		await page
-			.getByRole("button", { name: "Select cap" })
+			.getByRole("button", { name: "Select cap", exact: true })
 			.first()
 			.click({ force: true });
 		await page
