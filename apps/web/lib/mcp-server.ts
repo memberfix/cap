@@ -46,7 +46,7 @@ export const createCapMcpServer = (userId: User.UserId) => {
 		{
 			title: "List Cap recordings",
 			description:
-				"Find recordings you own by title or AI summary. A super admin also finds the recordings of everyone in the organization. Returns up to 20 recordings and a cursor for the next page.",
+				"Find recordings you own by title. A super admin also finds the recordings of everyone in the organization, by title or AI summary. Returns up to 20 recordings and a cursor for the next page.",
 			inputSchema: fromJsonSchema<{ search?: string; cursor?: string }>({
 				type: "object",
 				properties: {

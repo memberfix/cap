@@ -42,7 +42,7 @@ export default async function EveryonesCapsPage(props: {
 		capIsInSuperAdminView(organizationId),
 		member ? eq(videos.ownerId, User.UserId.make(member)) : undefined,
 		search
-			? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`)
+			? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`, organizationId)
 			: undefined,
 	);
 	const [caps, [total], members] = await Promise.all([
@@ -152,7 +152,9 @@ export default async function EveryonesCapsPage(props: {
 						cap={{
 							...cap,
 							id: Video.VideoId.make(cap.id),
-							metadata: cap.metadata ?? undefined,
+							metadata: cap.metadata?.customCreatedAt
+								? { customCreatedAt: cap.metadata.customCreatedAt }
+								: undefined,
 							settings: withoutPersonalFlag(cap.settings),
 						}}
 						hideSharedStatus

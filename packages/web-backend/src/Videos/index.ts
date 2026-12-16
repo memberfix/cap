@@ -359,6 +359,9 @@ export class Videos extends Effect.Service<Videos>()("Videos", {
 			// internal use should prefer the repo directly
 			getByIdForViewing,
 
+			// The view check without the super admin right, for anything that writes.
+			canParticipate: policy.canParticipate,
+
 			/*
 			 * Delete a video. Will fail if the user does not have access.
 			 */

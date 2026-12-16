@@ -2127,7 +2127,7 @@ const resolveMobileVideoAccess = Effect.fn("Mobile.resolveVideoAccess")(
 		// space shares in any of the viewer's orgs, viewer grants, email-domain
 		// restrictions and passwords unlocked through /caps/:id/unlock.
 		const policy = yield* VideosPolicy;
-		const status = yield* policy.canView(videoId).pipe(
+		const status = yield* policy.canParticipate(videoId).pipe(
 			Effect.as("granted" as MobileVideoAccessStatus),
 			Effect.catchTags({
 				PolicyDenied: () =>

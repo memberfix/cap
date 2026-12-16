@@ -166,6 +166,15 @@ try {
 		.waitFor();
 	await admin.screenshot({ path: `${shots}/12-admin-private.png` });
 
+	await admin.goto(`${base}/dashboard/caps`);
+	await admin.getByText("Search caps, spaces, settings").first().click();
+	await admin.keyboard.type("Test recording", { delay: 30 });
+	const found = admin.getByRole("dialog");
+	for (const cap of seen) await found.getByText(cap.name).first().waitFor();
+	for (const name of personal)
+		assert.equal(await found.getByText(name).count(), 0);
+	await admin.screenshot({ path: `${shots}/14-search-box.png` });
+
 	const denied = await owner.goto(`${base}/dashboard/everyone`);
 	assert.equal(await owner.getByText("Everyone's Caps").count(), 0);
 	assert(!((await denied?.text()) ?? "").includes("Search titles"));

@@ -74,7 +74,10 @@ export const listMcpCaps = async (
 				readableByMcp(userId, superAdminOrganization),
 				isNull(organizations.tombstoneAt),
 				search
-					? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`)
+					? capMatchesSearch(
+							`%${escapeAgentLikePattern(search)}%`,
+							superAdminOrganization,
+						)
 					: undefined,
 				cursor
 					? or(

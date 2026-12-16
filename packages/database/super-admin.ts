@@ -1,5 +1,14 @@
 import { Organisation, type User, type Video } from "@cap/web-domain";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+	and,
+	eq,
+	inArray,
+	isNull,
+	ne,
+	or,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 import { db } from "./index.ts";
 import { capIsPersonal } from "./personal-caps.ts";
 import {
@@ -68,11 +77,28 @@ export const capIsInSuperAdminView = (
 	organizationId: Organisation.OrganisationId,
 ) => and(eq(videos.orgId, organizationId), sql`NOT (${capIsPersonal()})`);
 
-export const capMatchesSearch = (pattern: string) =>
-	or(
-		sql`${videos.name} LIKE ${pattern} ESCAPE '!'`,
-		sql`LOWER(JSON_UNQUOTE(JSON_EXTRACT(${videos.metadata}, '$.summary'))) LIKE ${pattern.toLowerCase()} ESCAPE '!'`,
+const summaryIsOff = (settings: SQLWrapper) =>
+	sql`COALESCE(JSON_UNQUOTE(JSON_EXTRACT(${settings}, '$.disableSummary')), 'null')`;
+
+// Titles for everyone, as Cap does. Summaries only inside the super admin view,
+// and not where a Cap, its organization or one of its spaces turned them off.
+export const capMatchesSearch = (
+	pattern: string,
+	superAdminOrganization: Organisation.OrganisationId | null,
+) => {
+	const title = sql`${videos.name} LIKE ${pattern} ESCAPE '!'`;
+	if (!superAdminOrganization) return title;
+	return or(
+		title,
+		and(
+			capIsInSuperAdminView(superAdminOrganization),
+			sql`LOWER(JSON_UNQUOTE(JSON_EXTRACT(${videos.metadata}, '$.summary'))) LIKE ${pattern.toLowerCase()} ESCAPE '!'`,
+			sql`${summaryIsOff(videos.settings)} <> 'true'`,
+			sql`NOT (${summaryIsOff(videos.settings)} = 'null' AND EXISTS (SELECT 1 FROM ${organizations} WHERE ${organizations.id} = ${videos.orgId} AND ${summaryIsOff(organizations.settings)} = 'true'))`,
+			sql`NOT EXISTS (SELECT 1 FROM ${spaceVideos} INNER JOIN ${spaces} ON ${spaces.id} = ${spaceVideos.spaceId} WHERE ${spaceVideos.videoId} = ${videos.id} AND ${summaryIsOff(spaces.settings)} = 'true')`,
+		),
 	);
+};
 
 export async function isInSuperAdminView(
 	userId: User.UserId,
@@ -88,38 +114,42 @@ export async function isInSuperAdminView(
 	return row !== undefined;
 }
 
-const capIsSharedWith = (userId: User.UserId) =>
-	or(
+const viewerWasInvited = (userId: User.UserId) =>
+	sql`EXISTS (SELECT 1 FROM ${videoViewerGrants} INNER JOIN ${users} ON LOWER(${users.email}) = ${videoViewerGrants.email} WHERE ${videoViewerGrants.videoId} = ${videos.id} AND ${videoViewerGrants.revokedAt} IS NULL AND ${users.id} = ${userId})`;
+
+// Shared by its owner: with an organization or space of this user, or by invitation.
+export const capIsSharedWith = (userId: User.UserId) =>
+	sql<boolean>`(${or(
 		sql`EXISTS (SELECT 1 FROM ${sharedVideos} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${sharedVideos.organizationId} WHERE ${sharedVideos.videoId} = ${videos.id} AND ${organizationMembers.userId} = ${userId})`,
 		sql`EXISTS (SELECT 1 FROM ${spaceVideos} INNER JOIN ${spaces} ON ${spaces.id} = ${spaceVideos.spaceId} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${spaces.organizationId} AND ${organizationMembers.userId} = ${userId} LEFT JOIN ${spaceMembers} ON ${spaceMembers.spaceId} = ${spaces.id} AND ${spaceMembers.userId} = ${userId} WHERE ${spaceVideos.videoId} = ${videos.id} AND (${spaces.privacy} = 'Public' OR ${spaces.createdById} = ${userId} OR ${spaceMembers.userId} IS NOT NULL))`,
-		sql`EXISTS (SELECT 1 FROM ${videoViewerGrants} INNER JOIN ${users} ON LOWER(${users.email}) = ${videoViewerGrants.email} WHERE ${videoViewerGrants.videoId} = ${videos.id} AND ${videoViewerGrants.revokedAt} IS NULL AND ${users.id} = ${userId})`,
-	);
+		viewerWasInvited(userId),
+	)})`;
 
-export type SuperAdminCapAccess = "normal" | "view_only" | "hidden";
+export const capIsListedForSuperAdmin = (
+	userId: User.UserId,
+	organizationId: Organisation.OrganisationId,
+) => or(capIsInSuperAdminView(organizationId), viewerWasInvited(userId));
 
 /**
- * How an agent of a super admin may use one Cap. "hidden": someone else's
- * Personal Cap that was not shared with them, even when its link is public.
- * "view_only": only the super admin right opens it. Everyone else is "normal".
+ * Agents of a super admin get nothing of someone else's Personal Cap, even when
+ * its link is public, unless the owner shared it with them.
  */
-export async function getSuperAdminCapAccess(
+export async function isHiddenFromSuperAdmin(
 	userId: User.UserId,
 	videoId: Video.VideoId,
-): Promise<SuperAdminCapAccess> {
-	const organizationId = await getSuperAdminOrganization(userId);
-	if (!organizationId) return "normal";
+): Promise<boolean> {
+	if (!(await getSuperAdminOrganization(userId))) return false;
 	const [row] = await db()
-		.select({
-			personal: capIsPersonal().mapWith(Boolean),
-			shared: sql<boolean>`${capIsSharedWith(userId)}`.mapWith(Boolean),
-			open: sql<boolean>`(${videos.public} AND ${videos.password} IS NULL)`.mapWith(
-				Boolean,
-			),
-		})
+		.select({ id: videos.id })
 		.from(videos)
-		.where(and(eq(videos.id, videoId), ne(videos.ownerId, userId)))
+		.where(
+			and(
+				eq(videos.id, videoId),
+				ne(videos.ownerId, userId),
+				capIsPersonal(),
+				sql`NOT ${capIsSharedWith(userId)}`,
+			),
+		)
 		.limit(1);
-	if (!row || row.shared) return "normal";
-	if (row.personal) return "hidden";
-	return row.open ? "normal" : "view_only";
+	return row !== undefined;
 }

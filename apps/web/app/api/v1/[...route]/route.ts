@@ -13,10 +13,11 @@ import { isPersonalCap, writePersonalCaps } from "@cap/database/personal-caps";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import * as Db from "@cap/database/schema";
 import {
-	capIsInSuperAdminView,
+	capIsListedForSuperAdmin,
+	capIsSharedWith,
 	capMatchesSearch,
-	getSuperAdminCapAccess,
 	getSuperAdminOrganization,
+	isHiddenFromSuperAdmin,
 } from "@cap/database/super-admin";
 import { getNewVideoPublic } from "@cap/database/video-sharing-default";
 import { serverEnv } from "@cap/env";
@@ -728,7 +729,7 @@ const toCapSummary = (
 	rules: ReturnType<typeof rulesForRow>,
 	principal: Agent.AgentPrincipal["Type"],
 	locked: boolean,
-	viewOnly = false,
+	participationBlocked: "OWNER_ONLY" | "PASSWORD_REQUIRED" | null = null,
 ): (typeof Agent.AgentCapSummary)["Type"] => {
 	const metadata = normalizeAgentMetadata(row.metadata);
 	const isOwner = row.ownerId === principal.id;
@@ -747,7 +748,7 @@ const toCapSummary = (
 			Array.isArray(metadata.chapters) && metadata.chapters.length > 0,
 		settings: rules.settings,
 	});
-	const notAllowed = { allowed: false, reason: "OWNER_ONLY" as const };
+	const notAllowed = { allowed: false, reason: participationBlocked };
 	return {
 		id: row.id,
 		shareUrl: `${serverEnv().WEB_URL}/s/${row.id}`,
@@ -769,34 +770,62 @@ const toCapSummary = (
 			reactions: Number(row.reactionCount),
 		},
 		status: getStatus(row),
-		capabilities: viewOnly
+		capabilities: participationBlocked
 			? { ...capabilities, comment: notAllowed, react: notAllowed }
 			: capabilities,
 	};
 };
+
+const verifiedPasswords = Effect.fn("Agent.verifiedPasswords")(function* (
+	videoId: Video.VideoId,
+	verifiedPasswordHashes?: ReadonlyArray<string>,
+) {
+	if (verifiedPasswordHashes) return verifiedPasswordHashes;
+	const principal = yield* Agent.AgentPrincipal;
+	const request = yield* HttpServerRequest.HttpServerRequest;
+	const grant = yield* Effect.promise(() =>
+		readAgentAccessGrant(
+			request.headers["x-cap-access-grant"],
+			videoId,
+			principal.id,
+		),
+	);
+	return grant ? [grant.passwordHash] : [];
+});
+
+// The super admin right is view only. This is what still stops a super admin
+// from commenting and reacting, or null when they could open the Cap anyway.
+const participationBlock = Effect.fn("Agent.participationBlock")(function* (
+	videoId: Video.VideoId,
+	verifiedPasswordHashes?: ReadonlyArray<string>,
+) {
+	const principal = yield* Agent.AgentPrincipal;
+	if (!(yield* Effect.promise(() => getSuperAdminOrganization(principal.id))))
+		return null;
+	const passwords = yield* verifiedPasswords(videoId, verifiedPasswordHashes);
+	const videos = yield* Videos;
+	return yield* videos.canParticipate(videoId).pipe(
+		Effect.as(null),
+		Effect.catchTags({
+			PolicyDenied: () => Effect.succeed("OWNER_ONLY" as const),
+			VerifyVideoPasswordError: () =>
+				Effect.succeed("PASSWORD_REQUIRED" as const),
+		}),
+		Effect.provideService(CurrentUser, toCurrentUser(principal)),
+		Effect.provideService(Video.VideoPasswordAttachment, { passwords }),
+	);
+});
 
 const getViewableVideo = Effect.fn("Agent.getViewableVideo")(function* (
 	videoId: Video.VideoId,
 	verifiedPasswordHashes?: ReadonlyArray<string>,
 ) {
 	const principal = yield* Agent.AgentPrincipal;
-	const access = yield* Effect.promise(() =>
-		getSuperAdminCapAccess(principal.id, videoId),
-	);
-	if (access === "hidden") return yield* Effect.fail(new Video.NotFoundError());
-	const request = yield* HttpServerRequest.HttpServerRequest;
-	const grant =
-		verifiedPasswordHashes === undefined
-			? yield* Effect.promise(() =>
-					readAgentAccessGrant(
-						request.headers["x-cap-access-grant"],
-						videoId,
-						principal.id,
-					),
-				)
-			: null;
-	const passwords =
-		verifiedPasswordHashes ?? (grant ? [grant.passwordHash] : []);
+	if (
+		yield* Effect.promise(() => isHiddenFromSuperAdmin(principal.id, videoId))
+	)
+		return yield* Effect.fail(new Video.NotFoundError());
+	const passwords = yield* verifiedPasswords(videoId, verifiedPasswordHashes);
 	const videos = yield* Videos;
 	const maybeVideo = yield* videos
 		.getByIdForViewing(videoId)
@@ -822,14 +851,12 @@ const getViewableCap = Effect.fn("Agent.getViewableCap")(function* (
 	if (!row) return yield* Effect.fail(new Video.NotFoundError());
 	const spaces = yield* spaceRulesResult;
 	const rules = rulesForRow(row, spaces);
-	const access = yield* Effect.promise(() =>
-		getSuperAdminCapAccess(principal.id, videoId),
-	);
+	const blocked = yield* participationBlock(videoId, verifiedPasswordHashes);
 	return {
 		video,
 		row,
 		rules,
-		cap: toCapSummary(row, rules, principal, false, access === "view_only"),
+		cap: toCapSummary(row, rules, principal, false, blocked),
 	};
 });
 
@@ -916,7 +943,7 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 					.from(Db.videos)
 					.where(
 						and(
-							capIsInSuperAdminView(superAdminOrganization),
+							capIsListedForSuperAdmin(principal.id, superAdminOrganization),
 							organizationId ? eq(Db.videos.orgId, organizationId) : undefined,
 							folderId ? eq(Db.videos.folderId, folderId) : undefined,
 						),
@@ -953,7 +980,10 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 				: undefined,
 			isNull(Db.organizations.tombstoneAt),
 			search
-				? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`)
+				? capMatchesSearch(
+						`%${escapeAgentLikePattern(search)}%`,
+						superAdminOrganization,
+					)
 				: undefined,
 			updatedAfter ? gt(Db.videos.updatedAt, updatedAfter) : undefined,
 			cursorFilter,
@@ -994,6 +1024,10 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 				)`.mapWith(Number),
 				uploadPhase: Db.videoUploads.phase,
 				uploadError: Db.videoUploads.processingError,
+				sharedWithPrincipal: (superAdminOrganization
+					? capIsSharedWith(principal.id)
+					: sql<boolean>`TRUE`
+				).mapWith(Boolean),
 			})
 			.from(Db.videos)
 			.innerJoin(accessibleCaps, eq(Db.videos.id, accessibleCaps.videoId))
@@ -1018,7 +1052,13 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 			rules,
 			principal,
 			!isOwner && !inSuperAdminView && hasPassword,
-			!isOwner && inSuperAdminView && (!row.public || hasPassword),
+			isOwner || !inSuperAdminView
+				? null
+				: !row.public && !row.sharedWithPrincipal
+					? "OWNER_ONLY"
+					: hasPassword
+						? "PASSWORD_REQUIRED"
+						: null,
 		);
 	});
 	const last = pageRows.at(-1);
@@ -1263,10 +1303,11 @@ const unlockCap = Effect.fn("Agent.unlockCap")(function* (
 	) {
 		return yield* rateLimited(requestId);
 	}
-	const requiresPassword = yield* getViewableVideo(videoId).pipe(
-		Effect.as(false),
-		Effect.catchTag("VerifyVideoPasswordError", () => Effect.succeed(true)),
-	);
+	const requiresPassword =
+		(yield* getViewableVideo(videoId).pipe(
+			Effect.as(false),
+			Effect.catchTag("VerifyVideoPasswordError", () => Effect.succeed(true)),
+		)) || (yield* participationBlock(videoId)) === "PASSWORD_REQUIRED";
 	if (!requiresPassword) {
 		return yield* badRequest(requestId, "This Cap does not require a password");
 	}

@@ -92,6 +92,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1.56.1 >/dev/null
           cd "$GITHUB_WORKSPACE" && PLAYWRIGHT_DIR="$RUNNER_TEMP/pw/" SHOTS="$RUNNER_TEMP/shots" bun apps/web/memberfix/browser-check.ts
+      - name: Use the API, MCP and mobile API as a super admin
+        run: bun apps/web/memberfix/api-check.ts
       - if: always()
         uses: actions/upload-artifact@v4
         with:

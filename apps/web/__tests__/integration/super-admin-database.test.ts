@@ -27,8 +27,8 @@ vi.mock("@cap/database", () => ({
 const {
 	capIsInSuperAdminView,
 	capMatchesSearch,
-	getSuperAdminCapAccess,
 	getSuperAdminOrganization,
+	isHiddenFromSuperAdmin,
 	isInSuperAdminView,
 } = await import("@cap/database/super-admin");
 
@@ -127,9 +127,7 @@ describe.runIf(databaseUrl)("Super admin on MySQL", () => {
 			vi.stubEnv(name, "");
 			await expect(getSuperAdminOrganization(boss)).resolves.toBeNull();
 			await expect(isInSuperAdminView(boss, open)).resolves.toBe(false);
-			await expect(getSuperAdminCapAccess(boss, personal)).resolves.toBe(
-				"normal",
-			);
+			await expect(isHiddenFromSuperAdmin(boss, personal)).resolves.toBe(false);
 		},
 	);
 
@@ -147,7 +145,9 @@ describe.runIf(databaseUrl)("Super admin on MySQL", () => {
 				await database()
 					.select({ id: Db.videos.id })
 					.from(Db.videos)
-					.where(and(capIsInSuperAdminView(orgId), capMatchesSearch(pattern)))
+					.where(
+						and(capIsInSuperAdminView(orgId), capMatchesSearch(pattern, orgId)),
+					)
 			).map((row) => row.id);
 		await expect(find("%ELEMENTOR%")).resolves.toEqual([open]);
 		expect((await find("%weekly%")).sort()).toEqual(
@@ -155,20 +155,53 @@ describe.runIf(databaseUrl)("Super admin on MySQL", () => {
 		);
 	});
 
-	it("tells an agent what the super admin may do with one Cap", async () => {
-		const access = (videoId: Video.VideoId) =>
-			getSuperAdminCapAccess(boss, videoId);
-		await expect(access(open)).resolves.toBe("normal");
-		await expect(access(closed)).resolves.toBe("view_only");
-		await expect(access(locked)).resolves.toBe("view_only");
-		await expect(access(personal)).resolves.toBe("hidden");
-		await expect(getSuperAdminCapAccess(owner, personal)).resolves.toBe(
-			"normal",
-		);
+	it("hides a Personal Cap from the super admin's agents only", async () => {
+		await expect(isHiddenFromSuperAdmin(boss, personal)).resolves.toBe(true);
+		for (const videoId of [open, closed, locked])
+			await expect(isHiddenFromSuperAdmin(boss, videoId)).resolves.toBe(false);
+		for (const userId of [owner, orgAdmin])
+			await expect(isHiddenFromSuperAdmin(userId, personal)).resolves.toBe(
+				false,
+			);
+	});
+
+	it("does not search summaries that are turned off or outside the view", async () => {
+		const find = async (organization: typeof orgId | null) =>
+			(
+				await database()
+					.select({ id: Db.videos.id })
+					.from(Db.videos)
+					.where(
+						and(
+							eq(Db.videos.ownerId, owner),
+							capMatchesSearch("%elementor%", organization),
+						),
+					)
+			).length;
+		const setOrganization = (settings: { disableSummary: boolean } | null) =>
+			database()
+				.update(Db.organizations)
+				.set({ settings })
+				.where(eq(Db.organizations.id, orgId));
+		const setCap = (settings: { disableSummary: boolean } | null) =>
+			database()
+				.update(Db.videos)
+				.set({ settings })
+				.where(eq(Db.videos.id, open));
+		expect(await find(orgId)).toBe(1);
+		expect(await find(null)).toBe(0);
+		await setOrganization({ disableSummary: true });
+		expect(await find(orgId)).toBe(0);
+		await setCap({ disableSummary: false });
+		expect(await find(orgId)).toBe(1);
+		await setOrganization(null);
+		await setCap({ disableSummary: true });
+		expect(await find(orgId)).toBe(0);
+		await setCap(null);
 	});
 
 	it("shows a Personal Cap the owner shared with the super admin", async () => {
-		const access = () => getSuperAdminCapAccess(boss, personal);
+		const hidden = () => isHiddenFromSuperAdmin(boss, personal);
 		await database()
 			.insert(Db.spaceVideos)
 			.values({
@@ -177,15 +210,15 @@ describe.runIf(databaseUrl)("Super admin on MySQL", () => {
 				videoId: personal,
 				addedById: owner,
 			} as never);
-		await expect(access()).resolves.toBe("hidden");
+		await expect(hidden()).resolves.toBe(true);
 		await database()
 			.insert(Db.spaceMembers)
 			.values({ id: id(), spaceId, userId: boss } as never);
-		await expect(access()).resolves.toBe("normal");
+		await expect(hidden()).resolves.toBe(false);
 		await database()
 			.delete(Db.spaceMembers)
 			.where(eq(Db.spaceMembers.spaceId, spaceId));
-		await expect(access()).resolves.toBe("hidden");
+		await expect(hidden()).resolves.toBe(true);
 		await database()
 			.insert(Db.sharedVideos)
 			.values({
@@ -194,6 +227,6 @@ describe.runIf(databaseUrl)("Super admin on MySQL", () => {
 				organizationId: orgId,
 				sharedByUserId: owner,
 			} as never);
-		await expect(access()).resolves.toBe("normal");
+		await expect(hidden()).resolves.toBe(false);
 	});
 });
