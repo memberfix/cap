@@ -49,7 +49,7 @@ vi.mock("@cap/web-domain", () => ({
 }));
 vi.mock("@cap/web-backend", () => ({
 	provideOptionalAuth: (effect: unknown) => effect,
-	VideosPolicy: Effect.succeed({ canView: () => Effect.void }),
+	VideosPolicy: Effect.succeed({ canParticipate: () => Effect.void }),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

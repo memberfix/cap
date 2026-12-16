@@ -36,7 +36,7 @@ vi.mock("@cap/web-backend", () => ({
 	VideosRepo: Effect.succeed({
 		getById: () => Effect.succeed(Option.some([video])),
 	}),
-	VideosPolicy: Effect.succeed({ canView: () => Effect.void }),
+	VideosPolicy: Effect.succeed({ canParticipate: () => Effect.void }),
 	Storage: {
 		getAccessForVideo: () =>
 			Effect.succeed([

@@ -64,7 +64,7 @@ vi.mock("@cap/web-backend", async () => {
 	return {
 		provideOptionalAuth: (effect: unknown) => effect,
 		resolveEffectiveVideoRules,
-		VideosPolicy: Effect.succeed({ canView: () => Effect.void }),
+		VideosPolicy: Effect.succeed({ canParticipate: () => Effect.void }),
 	};
 });
 vi.mock("server-only", () => ({}));
