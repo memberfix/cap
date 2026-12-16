@@ -28,6 +28,7 @@ const ids = {
 	locked: "apilocked000001",
 	personal: "apipersonal0001",
 	invited: "apiinvited00001",
+	publicSpace: "apipubspace0001",
 };
 const video = (id: string, name: string, values: Record<string, unknown>) =>
 	db
@@ -59,6 +60,20 @@ await db.insert(Db.sharedVideos).values({
 	videoId: ids.locked,
 	organizationId: orgId,
 	sharedByUserId: owner.id,
+} as never);
+await video(ids.publicSpace, "Api public space", { public: false });
+await db.insert(Db.spaces).values({
+	id: "pubspace0000001",
+	name: "Public space",
+	organizationId: orgId,
+	createdById: owner.id,
+	privacy: "Public",
+} as never);
+await db.insert(Db.spaceVideos).values({
+	id: "pubspacevid0001",
+	spaceId: "pubspace0000001",
+	videoId: ids.publicSpace,
+	addedById: owner.id,
 } as never);
 await db.insert(Db.videoViewerGrants).values({
 	id: "grant0000000001",
@@ -168,6 +183,14 @@ assert.equal(
 	all.get(ids.locked).capabilities.comment.reason,
 	"PASSWORD_REQUIRED",
 );
+for (const [id, cap] of all) {
+	const detail = await call(`/api/v1/caps/${id}`, cli.admin);
+	assert.deepEqual(
+		[cap.capabilities.comment, cap.capabilities.react],
+		[detail.json.capabilities.comment, detail.json.capabilities.react],
+		`list and detail agree on ${id}`,
+	);
+}
 assert((await list(cli.admin, "&search=zebra")).has(ids.locked));
 assert.equal((await list(cli.admin, "&search=Api%20personal")).size, 0);
 const forMember = await list(cli.member);
@@ -195,7 +218,7 @@ assert.equal(closed.json.capabilities.comment.allowed, false);
 assert.equal(closed.json.capabilities.react.allowed, false);
 
 // REST writes
-for (const id of [ids.closed, ids.locked, ids.personal])
+for (const id of [ids.closed, ids.locked, ids.personal, ids.publicSpace])
 	for (const kind of ["comments", "reactions"]) {
 		const answer = await write(`/api/v1/caps/${id}/${kind}`, cli.admin, "👍");
 		assert(answer.status >= 400, `${kind} on ${id} is refused`);

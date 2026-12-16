@@ -117,13 +117,27 @@ export async function isInSuperAdminView(
 const viewerWasInvited = (userId: User.UserId) =>
 	sql`EXISTS (SELECT 1 FROM ${videoViewerGrants} INNER JOIN ${users} ON LOWER(${users.email}) = ${videoViewerGrants.email} WHERE ${videoViewerGrants.videoId} = ${videos.id} AND ${videoViewerGrants.revokedAt} IS NULL AND ${users.id} = ${userId})`;
 
-// Shared by its owner: with an organization or space of this user, or by invitation.
-export const capIsSharedWith = (userId: User.UserId) =>
+const inOrganizationShare = (userId: User.UserId) =>
+	sql`EXISTS (SELECT 1 FROM ${sharedVideos} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${sharedVideos.organizationId} WHERE ${sharedVideos.videoId} = ${videos.id} AND ${organizationMembers.userId} = ${userId})`;
+
+const inJoinedSpace = (userId: User.UserId) =>
+	sql`EXISTS (SELECT 1 FROM ${spaceVideos} INNER JOIN ${spaceMembers} ON ${spaceMembers.spaceId} = ${spaceVideos.spaceId} WHERE ${spaceVideos.videoId} = ${videos.id} AND ${spaceMembers.userId} = ${userId})`;
+
+// A space this user created, or a public one in an organization of theirs.
+const inVisibleSpace = (userId: User.UserId) =>
+	sql`EXISTS (SELECT 1 FROM ${spaceVideos} INNER JOIN ${spaces} ON ${spaces.id} = ${spaceVideos.spaceId} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${spaces.organizationId} WHERE ${spaceVideos.videoId} = ${videos.id} AND ${organizationMembers.userId} = ${userId} AND (${spaces.privacy} = 'Public' OR ${spaces.createdById} = ${userId}))`;
+
+// The same shares that let someone open a private Cap in decideCanView.
+export const capIsOpenThroughShare = (userId: User.UserId) =>
 	sql<boolean>`(${or(
-		sql`EXISTS (SELECT 1 FROM ${sharedVideos} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${sharedVideos.organizationId} WHERE ${sharedVideos.videoId} = ${videos.id} AND ${organizationMembers.userId} = ${userId})`,
-		sql`EXISTS (SELECT 1 FROM ${spaceVideos} INNER JOIN ${spaces} ON ${spaces.id} = ${spaceVideos.spaceId} INNER JOIN ${organizationMembers} ON ${organizationMembers.organizationId} = ${spaces.organizationId} AND ${organizationMembers.userId} = ${userId} LEFT JOIN ${spaceMembers} ON ${spaceMembers.spaceId} = ${spaces.id} AND ${spaceMembers.userId} = ${userId} WHERE ${spaceVideos.videoId} = ${videos.id} AND (${spaces.privacy} = 'Public' OR ${spaces.createdById} = ${userId} OR ${spaceMembers.userId} IS NOT NULL))`,
+		inOrganizationShare(userId),
+		inJoinedSpace(userId),
 		viewerWasInvited(userId),
 	)})`;
+
+// Any way the owner chose to show the Cap to this user.
+const capIsSharedWith = (userId: User.UserId) =>
+	sql<boolean>`(${or(capIsOpenThroughShare(userId), inVisibleSpace(userId))})`;
 
 export const capIsListedForSuperAdmin = (
 	userId: User.UserId,

@@ -14,7 +14,7 @@ import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription"
 import * as Db from "@cap/database/schema";
 import {
 	capIsListedForSuperAdmin,
-	capIsSharedWith,
+	capIsOpenThroughShare,
 	capMatchesSearch,
 	getSuperAdminOrganization,
 	isHiddenFromSuperAdmin,
@@ -1024,8 +1024,8 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 				)`.mapWith(Number),
 				uploadPhase: Db.videoUploads.phase,
 				uploadError: Db.videoUploads.processingError,
-				sharedWithPrincipal: (superAdminOrganization
-					? capIsSharedWith(principal.id)
+				openThroughShare: (superAdminOrganization
+					? capIsOpenThroughShare(principal.id)
 					: sql<boolean>`TRUE`
 				).mapWith(Boolean),
 			})
@@ -1054,7 +1054,7 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 			!isOwner && !inSuperAdminView && hasPassword,
 			isOwner || !inSuperAdminView
 				? null
-				: !row.public && !row.sharedWithPrincipal
+				: !row.public && !row.openThroughShare
 					? "OWNER_ONLY"
 					: hasPassword
 						? "PASSWORD_REQUIRED"
