@@ -1,3 +1,4 @@
+import { User } from "@cap/web-domain";
 import type { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/dashboard/analytics/route";
@@ -148,6 +149,7 @@ describe("dashboard analytics cap access", () => {
 			"30d",
 			undefined,
 			"cap-1",
+			"user-1",
 		);
 		await expect(response.json()).resolves.toEqual({
 			data: { counts: {}, capName: "Cap" },
@@ -169,6 +171,7 @@ describe("dashboard analytics cap access", () => {
 			"7d",
 			"space-1",
 			"cap-1",
+			"user-1",
 		);
 	});
 
@@ -208,7 +211,13 @@ describe("dashboard analytics top cap names", () => {
 				: [],
 		}));
 
-		const data = await getOrgAnalyticsData("org-1", "7d");
+		const data = await getOrgAnalyticsData(
+			"org-1",
+			"7d",
+			undefined,
+			undefined,
+			User.UserId.make("user-1"),
+		);
 
 		const nameQuery = mocks.query.mock.calls.find(([statement]) =>
 			(statement as string).startsWith("select `id`, `name` from `videos`"),

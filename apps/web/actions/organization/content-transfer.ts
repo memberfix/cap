@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { nanoId } from "@cap/database/helpers";
+import { capIsPersonal } from "@cap/database/personal-caps";
 import {
 	agentApiOperations,
 	folders,
@@ -35,6 +36,7 @@ import {
 	MAX_CONTENT_TRANSFER_FOLDERS,
 	MAX_CONTENT_TRANSFER_SOURCE_FOLDERS,
 	MAX_CONTENT_TRANSFER_VIDEOS,
+	PERSONAL_CAPS_BLOCK_TRANSFER,
 	planPersonalFolderDestinations,
 } from "@/lib/content-transfer";
 import { transferOrganizationContentWorkflow } from "@/workflows/transfer-organization-content";
@@ -56,6 +58,7 @@ type SourceMembership = {
 	storageIntegrationOwnerId: string | null;
 	storageIntegrationOrganizationId: string | null;
 	uploadPhase: typeof videoUploads.$inferSelect.phase | null;
+	isPersonal: boolean;
 };
 
 function requireValidSource(source: ContentTransferSource) {
@@ -194,6 +197,7 @@ async function getSourceMemberships(
 		storageIntegrationOwnerId: storageIntegrations.ownerId,
 		storageIntegrationOrganizationId: storageIntegrations.organizationId,
 		uploadPhase: videoUploads.phase,
+		isPersonal: capIsPersonal().mapWith(Boolean),
 	};
 
 	if (source.type === "organization") {
@@ -333,7 +337,11 @@ async function buildTransferState({
 	]);
 
 	const duplicateVideoIds = findDuplicateTransferVideoIds(memberships);
+	const isPersonalOfSomeoneElse = (membership: SourceMembership) =>
+		membership.isPersonal && membership.sourceOwnerId !== user.id;
+	const hasPersonalOfSomeoneElse = memberships.some(isPersonalOfSomeoneElse);
 	const blockedVideos = memberships.flatMap((membership) => {
+		if (isPersonalOfSomeoneElse(membership)) return [];
 		if (membership.orgId !== user.activeOrganizationId) {
 			return [
 				{
@@ -369,6 +377,7 @@ async function buildTransferState({
 			: [];
 	});
 	const blockedReasons = [
+		...(hasPersonalOfSomeoneElse ? [PERSONAL_CAPS_BLOCK_TRANSFER] : []),
 		...(memberships.length > MAX_CONTENT_TRANSFER_VIDEOS
 			? [`A transfer can include up to ${MAX_CONTENT_TRANSFER_VIDEOS} Caps`]
 			: []),

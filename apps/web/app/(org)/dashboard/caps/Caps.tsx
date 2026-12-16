@@ -69,7 +69,9 @@ export type VideoData = {
 	inheritedPasswordSources?: SpaceRuleSource[];
 	inheritedSpaceSettings?: Partial<Record<ViewerSettingKey, SpaceRuleSource[]>>;
 	hasActiveUpload: boolean;
-	settings?: Partial<Record<ViewerSettingKey, boolean>> | null;
+	settings?:
+		| (Partial<Record<ViewerSettingKey, boolean>> & { personal?: boolean })
+		| null;
 }[];
 
 export const Caps = ({
@@ -356,6 +358,9 @@ export const Caps = ({
 				isDeleting={isDeletingCaps || isDeletingCap}
 				moveLocation={moveLocation}
 				moveRootLabel="My Caps"
+				personalCapIds={data
+					.filter((cap) => cap.settings?.personal === true)
+					.map((cap) => cap.id)}
 			/>
 			<DragHint caps="Drop on a folder to move, or on a space to share" />
 		</div>

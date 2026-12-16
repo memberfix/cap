@@ -26,6 +26,8 @@ import {
 	Clock,
 	Copy,
 	Download,
+	Eye,
+	EyeOff,
 	FolderInput,
 	Globe2,
 	Lock,
@@ -53,6 +55,7 @@ import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import { SignedImageUrl } from "@/components/SignedImageUrl";
 import { Tooltip } from "@/components/Tooltip";
 import type { ShareDashboardDestination } from "@/lib/share-dashboard-destination";
+import { PERSONAL_CAP_HINT, usePersonalCaps } from "@/lib/use-personal-caps";
 import {
 	copyRichVideoLink,
 	videoPreviewImageUrl,
@@ -667,6 +670,9 @@ export const ShareHeader = ({
 	);
 
 	const userIsOwnerAndNotPro = user?.id === data.owner.id && !data.owner.isPro;
+	const isPersonal = Boolean(isOwner) && data.videoSettings?.personal === true;
+	const { setPersonal, isPending: isSavingPersonal } = usePersonalCaps();
+	const togglePersonal = () => setPersonal([data.id], !isPersonal);
 	const canEditVideo =
 		isOwner &&
 		!data.isScreenshot &&
@@ -1181,6 +1187,25 @@ export const ShareHeader = ({
 												/>
 												View analytics
 											</Button>
+											<Button
+												variant="gray"
+												size="xs"
+												aria-pressed={isPersonal}
+												title={PERSONAL_CAP_HINT}
+												disabled={isSavingPersonal}
+												className={clsx(
+													ACTION_BAR_BUTTON_CLASS,
+													"hidden sm:flex",
+												)}
+												onClick={togglePersonal}
+											>
+												{isPersonal ? (
+													<EyeOff className="size-3.5 text-gray-12" />
+												) : (
+													<Eye className="size-3.5 text-gray-12" />
+												)}
+												{isPersonal ? "Personal: on" : "Personal: off"}
+											</Button>
 											<DropdownMenu modal={false}>
 												<DropdownMenuTrigger asChild>
 													<Button
@@ -1227,6 +1252,21 @@ export const ShareHeader = ({
 														<p className="text-sm text-gray-12">
 															View analytics
 														</p>
+													</DropdownMenuItem>
+													<DropdownMenuItem
+														onClick={togglePersonal}
+														disabled={isSavingPersonal}
+														className="flex items-center gap-2 rounded-lg sm:hidden"
+													>
+														{isPersonal ? (
+															<EyeOff className="size-3.5" />
+														) : (
+															<Eye className="size-3.5" />
+														)}
+														<p className="text-sm text-gray-12">Personal</p>
+														<span className="ml-auto pl-3 text-xs text-gray-10">
+															{isPersonal ? "On" : "Off"}
+														</span>
 													</DropdownMenuItem>
 													<DropdownMenuSeparator className="sm:hidden" />
 													<DropdownMenuItem

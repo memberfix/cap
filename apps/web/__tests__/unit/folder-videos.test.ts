@@ -1,5 +1,5 @@
 import { Database, ImageUploads } from "@cap/web-backend";
-import { Folder, Organisation, Space } from "@cap/web-domain";
+import { Folder, Organisation, Space, User } from "@cap/web-domain";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getVideosByFolderId } from "@/lib/folder";
@@ -71,6 +71,7 @@ describe.each([
 			const videos = await getVideosByFolderId(
 				Folder.FolderId.make("folder-1"),
 				root,
+				User.UserId.make("viewer-1"),
 			).pipe(
 				Effect.provide(Database.Default),
 				Effect.provide(ImageUploads.Default),
@@ -98,7 +99,11 @@ describe.each([
 	} as const,
 ])("$variant folder listing", (root) => {
 	it("lists every video in the folder and sorts only by selected columns", async () => {
-		await getVideosByFolderId(Folder.FolderId.make("folder-1"), root).pipe(
+		await getVideosByFolderId(
+			Folder.FolderId.make("folder-1"),
+			root,
+			User.UserId.make("viewer-1"),
+		).pipe(
 			Effect.provide(Database.Default),
 			Effect.provide(ImageUploads.Default),
 			Effect.runPromise,

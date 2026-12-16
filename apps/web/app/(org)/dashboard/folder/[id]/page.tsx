@@ -45,9 +45,7 @@ const FolderPage = async (props: PageProps<"/dashboard/folder/[id]">) => {
 			[
 				getChildFolders(folderId, { variant: "user" }),
 				getFolderBreadcrumb(folderId),
-				getVideosByFolderId(folderId, {
-					variant: "user",
-				}),
+				getVideosByFolderId(folderId, { variant: "user" }, user.id),
 				Effect.gen(function* () {
 					// Mirrors FoldersPolicy.canEdit for personal folders: only the
 					// creator may manage sharing; the Pro gate uses the folder's own

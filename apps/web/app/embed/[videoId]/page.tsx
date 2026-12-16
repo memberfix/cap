@@ -1,5 +1,6 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
+import { withoutPersonalFlag } from "@cap/database/personal-caps";
 import {
 	comments,
 	organizations,
@@ -413,7 +414,7 @@ async function EmbedContent({
 
 	return (
 		<EmbedVideo
-			data={video}
+			data={{ ...video, settings: withoutPersonalFlag(video.settings) }}
 			branding={branding}
 			user={user}
 			comments={commentsQuery}

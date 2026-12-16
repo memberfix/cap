@@ -1,4 +1,9 @@
 import "server-only";
+import {
+	capIsVisibleInSpace,
+	spaceVideoIsVisible,
+	withoutPersonalFlag,
+} from "@cap/database/personal-caps";
 
 import {
 	comments,
@@ -16,7 +21,13 @@ import {
 	ImageUploads,
 	resolveEffectiveVideoRules,
 } from "@cap/web-backend";
-import type { ImageUpload, Organisation, Space, Video } from "@cap/web-domain";
+import type {
+	ImageUpload,
+	Organisation,
+	Space,
+	User,
+	Video,
+} from "@cap/web-domain";
 import { CurrentUser, Folder } from "@cap/web-domain";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { sql } from "drizzle-orm/sql";
@@ -174,6 +185,7 @@ export const getVideosByFolderId = Effect.fn(function* (
 		| { variant: "user" }
 		| { variant: "space"; spaceId: Space.SpaceIdOrOrganisationId }
 		| { variant: "org"; organizationId: Organisation.OrganisationId },
+	viewerId: User.UserId,
 ) {
 	if (!folderId) throw new Error("Folder ID is required");
 	const db = yield* Database;
@@ -194,6 +206,7 @@ export const getVideosByFolderId = Effect.fn(function* (
 							and(
 								eq(spaceVideos.folderId, folderId),
 								isNull(organizations.tombstoneAt),
+								capIsVisibleInSpace(viewerId, root.spaceId),
 							),
 						)
 						.orderBy(desc(videos.effectiveCreatedAt), desc(videos.id))
@@ -381,7 +394,10 @@ export const getVideosByFolderId = Effect.fn(function* (
 					hasInheritedPassword: rules.hasInheritedPassword,
 					inheritedPasswordSources: rules.inheritedPasswordSources,
 					inheritedSpaceSettings: rules.inheritedSettings,
-					settings: video.settings,
+					settings:
+						video.ownerId === viewerId
+							? video.settings
+							: withoutPersonalFlag(video.settings),
 					hasActiveUpload: video.hasActiveUpload,
 					foldersData: [], // Empty array since videos in a folder don't need folder data
 				};
@@ -409,6 +425,7 @@ export const getChildFolders = Effect.fn(function* (
 					SELECT COUNT(*) FROM ${spaceVideos}
 					WHERE ${spaceVideos.folderId} = ${folders.id}
 						AND ${spaceVideos.spaceId} = ${root.spaceId}
+						AND ${spaceVideoIsVisible(user.id, root.spaceId)}
 				)`
 			: root.variant === "org"
 				? sql<number>`(

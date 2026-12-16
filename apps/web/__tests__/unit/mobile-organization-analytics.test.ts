@@ -190,6 +190,8 @@ describe("mobile organization analytics", () => {
 			"org",
 			"30d",
 			undefined,
+			undefined,
+			"member",
 		);
 		expect(mocks.canViewSpaceAnalytics).not.toHaveBeenCalled();
 	});
@@ -200,6 +202,8 @@ describe("mobile organization analytics", () => {
 			"org",
 			"7d",
 			undefined,
+			undefined,
+			"member",
 		);
 	});
 
@@ -228,6 +232,8 @@ describe("mobile organization analytics", () => {
 			"org",
 			"7d",
 			"space_1",
+			undefined,
+			"member",
 		);
 
 		mocks.getOrgAnalyticsData.mockClear();
@@ -251,6 +257,7 @@ describe("mobile organization analytics", () => {
 			"24h",
 			undefined,
 			"video",
+			"member",
 		);
 
 		mocks.getOrgAnalyticsData.mockClear();

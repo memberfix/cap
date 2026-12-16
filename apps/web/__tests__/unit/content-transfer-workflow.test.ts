@@ -4,7 +4,7 @@ import type { SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RetryableError } from "workflow";
+import { FatalError, RetryableError } from "workflow";
 import type {
 	ContentTransferPayload,
 	ContentTransferProgress,
@@ -223,5 +223,42 @@ describe("content transfer workflow", () => {
 			transferOneVideo("operation", payload, item, progress),
 		).rejects.toBeInstanceOf(RetryableError);
 		expect(writes.some((write) => write.table === Db.videos)).toBe(false);
+	});
+
+	it.each([
+		["before anything is copied", 0],
+		["when it was marked while the copy ran", 2],
+	])("stops at someone else's Personal Cap %s", async (_, read) => {
+		const [video] = selectResults[read] as Array<Record<string, unknown>>;
+		selectResults[read] = [{ ...video, settings: { personal: true } }];
+		const before = [...objects.keys()];
+
+		const error = await transferOneVideo(
+			"operation",
+			payload,
+			item,
+			progress,
+		).catch((cause: unknown) => cause);
+
+		expect(error).toBeInstanceOf(FatalError);
+		expect((error as Error).message).not.toContain(item.name);
+		expect(writes.some((write) => write.table === Db.videos)).toBe(false);
+		if (read === 0) expect([...objects.keys()]).toEqual(before);
+	});
+
+	it("lets the owner move their own Personal Cap", async () => {
+		const [video] = selectResults[0] as Array<Record<string, unknown>>;
+		selectResults[0] = [{ ...video, settings: { personal: true } }];
+		selectResults[1] = [
+			{ ownerId: "admin", memberUserId: sourceOwnerId, memberRole: "admin" },
+			{ ownerId: "admin", memberUserId: targetUserId, memberRole: "member" },
+		];
+		await transferOneVideo(
+			"operation",
+			{ ...payload, requestedByUserId: sourceOwnerId },
+			item,
+			progress,
+		);
+		expect(writes.some((write) => write.table === Db.videos)).toBe(true);
 	});
 });

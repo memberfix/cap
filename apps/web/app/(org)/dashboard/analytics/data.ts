@@ -1,7 +1,9 @@
 import { db } from "@cap/database";
+import { capIsPersonal } from "@cap/database/personal-caps";
 import { comments, spaceVideos, videos } from "@cap/database/schema";
 import { Tinybird } from "@cap/web-backend";
-import { and, between, eq, inArray } from "drizzle-orm";
+import type { User } from "@cap/web-domain";
+import { and, between, eq, inArray, ne } from "drizzle-orm";
 import { type SQL, sql } from "drizzle-orm/sql";
 import { Effect } from "effect";
 
@@ -163,8 +165,9 @@ const getSpaceVideoIds = async (spaceId: SpaceOrOrgId): Promise<VideoId[]> => {
 export const getOrgAnalyticsData = async (
 	orgId: string,
 	range: AnalyticsRange,
-	spaceId?: string,
-	capId?: string,
+	spaceId: string | undefined,
+	capId: string | undefined,
+	viewerId: User.UserId,
 ): Promise<OrgAnalyticsResponse> => {
 	const typedOrgId = orgId as OrgId;
 
@@ -298,11 +301,21 @@ export const getOrgAnalyticsData = async (
 				?.count ?? 0,
 	}));
 
-	const videoNames = await loadVideoNames(
-		tinybirdData.topCapsRaw
-			.map((cap: TopCapRow) => cap.videoId)
-			.filter(Boolean),
-		videoBelongsToOrganization(typedOrgId),
+	const [videoNames, hiddenCapIds] = await Promise.all([
+		loadVideoNames(
+			tinybirdData.topCapsRaw
+				.map((cap: TopCapRow) => cap.videoId)
+				.filter(Boolean),
+			videoBelongsToOrganization(typedOrgId),
+		),
+		loadPersonalCapIdsOfOthers(
+			tinybirdData.topCapsRaw.map((cap: TopCapRow) => cap.videoId),
+			viewerId,
+		),
+	]);
+
+	const visibleTopCaps = tinybirdData.topCapsRaw.filter(
+		(cap: TopCapRow) => !hiddenCapIds.has(cap.videoId),
 	);
 
 	let capName: string | undefined;
@@ -348,7 +361,7 @@ export const getOrgAnalyticsData = async (
 				(row) => row.name,
 				normalizeDeviceName,
 			),
-			topCaps: tinybirdData.topCapsRaw.map((row: TopCapRow) => ({
+			topCaps: visibleTopCaps.map((row: TopCapRow) => ({
 				id: row.videoId,
 				name: videoNames.get(row.videoId) ?? row.videoId,
 				views: row.views,
@@ -479,6 +492,27 @@ const formatBreakdown = <T extends { name: string; views: number }>(
 		views: row.views,
 		percentage: totalViews > 0 ? row.views / totalViews : 0,
 	}));
+
+const loadPersonalCapIdsOfOthers = async (
+	videoIds: ReadonlyArray<string>,
+	viewerId: User.UserId,
+) => {
+	if (videoIds.length === 0) return new Set<string>();
+	const rows = await db()
+		.select({ id: videos.id })
+		.from(videos)
+		.where(
+			and(
+				inArray(
+					videos.id,
+					videoIds.map((id) => id as VideoId),
+				),
+				ne(videos.ownerId, viewerId),
+				capIsPersonal(),
+			),
+		);
+	return new Set<string>(rows.map((row) => row.id));
+};
 
 const loadVideoNames = async (videoIds: ReadonlyArray<string>, scope?: SQL) => {
 	if (videoIds.length === 0) return new Map<string, string>();

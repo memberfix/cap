@@ -1,6 +1,7 @@
 import "server-only";
 
 import { db } from "@cap/database";
+import { capIsNotPersonalForOthers } from "@cap/database/personal-caps";
 import {
 	sharedVideos,
 	spaces,
@@ -56,6 +57,7 @@ export const canViewCapAnalytics = async (
 			and(
 				eq(videos.id, Video.VideoId.make(capId)),
 				or(eq(videos.ownerId, userId), videoBelongsToOrganization(orgId)),
+				capIsNotPersonalForOthers(userId),
 			),
 		)
 		.limit(1);

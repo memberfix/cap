@@ -28,7 +28,7 @@ import { faVideo } from "@fortawesome/free-solid-svg-icons/faVideo";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Effect, Option } from "effect";
-import { FolderInput } from "lucide-react";
+import { EyeOff, FolderInput } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PropsWithChildren, useEffect, useRef, useState } from "react";
@@ -51,6 +51,7 @@ import {
 } from "@/lib/move-items";
 import { ThumbnailRequest } from "@/lib/Requests/ThumbnailRequest";
 import { startBrowserDownload } from "@/lib/start-browser-download";
+import { PERSONAL_CAP_HINT } from "@/lib/use-personal-caps";
 import {
 	copyRichVideoLink,
 	videoPreviewImageUrl,
@@ -123,6 +124,7 @@ export interface CapCardProps extends PropsWithChildren {
 			disableReactions?: boolean;
 			disableTranscript?: boolean;
 			linkAccess?: "anyone";
+			personal?: boolean;
 		} | null;
 	};
 	analytics: number;
@@ -810,6 +812,15 @@ export const CapCard = ({
 							>
 								<FontAwesomeIcon icon={faImage} className="size-3" />
 								<span className="sr-only">Screenshot</span>
+							</span>
+						)}
+						{isOwner && cap.settings?.personal === true && (
+							<span
+								title={PERSONAL_CAP_HINT}
+								className="flex absolute top-2.5 right-2.5 z-10 gap-1 items-center px-2 h-6 text-xs font-medium text-white rounded-full backdrop-blur-sm transition-opacity duration-200 bg-black/60 group-hover:opacity-0"
+							>
+								<EyeOff className="size-3" />
+								Personal
 							</span>
 						)}
 						{effectivePasswordProtected && (

@@ -9,6 +9,7 @@ import {
 import { sendEmail } from "@cap/database/emails/config";
 import { OrganizationInvite } from "@cap/database/emails/organization-invite";
 import { nanoId, nanoIdLong } from "@cap/database/helpers";
+import { isPersonalCap, writePersonalCaps } from "@cap/database/personal-caps";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import * as Db from "@cap/database/schema";
 import { getNewVideoPublic } from "@cap/database/video-sharing-default";
@@ -3435,6 +3436,7 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 								dashboardRange[range],
 								spaceId ?? undefined,
 								capId ?? undefined,
+								principal.id,
 							),
 						);
 						return {
@@ -3467,6 +3469,9 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 									row.organizationSettings?.defaultPlaybackSpeed ??
 									null,
 							},
+							...(row.ownerId === principal.id
+								? { personal: isPersonalCap(row.videoSettings) }
+								: {}),
 							inherited: rules.inheritedSettings,
 							capabilities: {
 								read: agentAction({ allowed: true }),
@@ -8409,6 +8414,43 @@ const AgentManagementHandlersLive = HttpApiBuilder.group(
 										"date_updated",
 										requestId,
 										now,
+									),
+								};
+							},
+						});
+					}),
+					requestId,
+				);
+			})
+			.handle("updateCapPersonal", ({ path, payload }) => {
+				const requestId = makeRequestId();
+				return withMappedErrors(
+					Effect.gen(function* () {
+						yield* requireAgentWrites(requestId);
+						const principal = yield* Agent.AgentPrincipal;
+						yield* requireScope(principal, "caps:write", requestId);
+						return yield* runAgentMutation({
+							principal,
+							operation: "update_cap_personal",
+							idempotencyKey: yield* requestIdempotencyKey,
+							request: { id: path.id, personal: payload.personal },
+							requestId,
+							decodeReplay: decodeMutationResponse,
+							execute: async (tx) => {
+								const result = await writePersonalCaps(tx, {
+									ownerId: principal.id,
+									videoIds: [path.id],
+									personal: payload.personal,
+								});
+								if (result === "not_found") return { state: "not_found" };
+								return {
+									state: "success",
+									response: mutationResponse(
+										"cap",
+										path.id,
+										payload.personal ? "personal_on" : "personal_off",
+										requestId,
+										new Date(),
 									),
 								};
 							},

@@ -1,7 +1,7 @@
-import type { User, Video } from "@cap/web-domain";
+import type { Space, User, Video } from "@cap/web-domain";
 import { and, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import { db } from "./index.ts";
-import { videos } from "./schema.ts";
+import { spaceMembers, spaces, spaceVideos, videos } from "./schema.ts";
 
 export const MAX_PERSONAL_CAPS_PER_CALL = 500;
 
@@ -28,36 +28,64 @@ export const capIsPersonal = (): SQL<boolean> =>
 export const capIsNotPersonalForOthers = (userId: User.UserId) =>
 	or(eq(videos.ownerId, userId), sql`NOT (${capIsPersonal()})`);
 
-export async function setPersonalCaps(input: {
+// An organization admin can open a space without being in it. Being in it means
+// having created it or being listed as a member, as in getEffectiveSpaceRole.
+export const capIsVisibleInSpace = (
+	userId: User.UserId,
+	spaceId: Space.SpaceIdOrOrganisationId,
+) =>
+	or(
+		capIsNotPersonalForOthers(userId),
+		sql`EXISTS (SELECT 1 FROM ${spaces} WHERE ${spaces.id} = ${spaceId} AND ${spaces.createdById} = ${userId})`,
+		sql`EXISTS (SELECT 1 FROM ${spaceMembers} WHERE ${spaceMembers.spaceId} = ${spaceId} AND ${spaceMembers.userId} = ${userId})`,
+	);
+
+export const spaceVideoIsVisible = (
+	userId: User.UserId,
+	spaceId: Space.SpaceIdOrOrganisationId,
+) =>
+	sql`EXISTS (SELECT 1 FROM ${videos} WHERE ${videos.id} = ${spaceVideos.videoId} AND ${capIsVisibleInSpace(userId, spaceId)})`;
+
+type PersonalCapsInput = {
 	ownerId: User.UserId;
 	videoIds: ReadonlyArray<Video.VideoId>;
 	personal: boolean;
-}): Promise<"updated" | "not_found"> {
+};
+
+type Transaction = Parameters<
+	Parameters<ReturnType<typeof db>["transaction"]>[0]
+>[0];
+
+export async function writePersonalCaps(
+	tx: Pick<Transaction, "select" | "update">,
+	input: PersonalCapsInput,
+): Promise<"updated" | "not_found"> {
 	const videoIds = [...new Set(input.videoIds)];
 	if (videoIds.length === 0 || videoIds.length > MAX_PERSONAL_CAPS_PER_CALL)
 		return "not_found";
 
-	return db().transaction(async (tx) => {
-		const ownedByUser = and(
-			inArray(videos.id, videoIds),
-			eq(videos.ownerId, input.ownerId),
-		);
-		const owned = await tx
-			.select({ id: videos.id })
-			.from(videos)
-			.where(ownedByUser)
-			.for("update");
-		if (owned.length !== videoIds.length) return "not_found";
+	const ownedByUser = and(
+		inArray(videos.id, videoIds),
+		eq(videos.ownerId, input.ownerId),
+	);
+	const owned = await tx
+		.select({ id: videos.id })
+		.from(videos)
+		.where(ownedByUser)
+		.for("update");
+	if (owned.length !== videoIds.length) return "not_found";
 
-		const patch = JSON.stringify({ personal: input.personal ? true : null });
-		await tx
-			.update(videos)
-			.set({
-				settings: sql`JSON_MERGE_PATCH(COALESCE(${videos.settings}, JSON_OBJECT()), CAST(${patch} AS JSON))`,
-				// MySQL moves updatedAt on every write, and the API and MCP lists sort by it.
-				updatedAt: sql`${videos.updatedAt}`,
-			})
-			.where(ownedByUser);
-		return "updated";
-	});
+	const patch = JSON.stringify({ personal: input.personal ? true : null });
+	await tx
+		.update(videos)
+		.set({
+			settings: sql`JSON_MERGE_PATCH(COALESCE(${videos.settings}, JSON_OBJECT()), CAST(${patch} AS JSON))`,
+			// MySQL moves updatedAt on every write, and the API and MCP lists sort by it.
+			updatedAt: sql`${videos.updatedAt}`,
+		})
+		.where(ownedByUser);
+	return "updated";
 }
+
+export const setPersonalCaps = (input: PersonalCapsInput) =>
+	db().transaction((tx) => writePersonalCaps(tx, input));

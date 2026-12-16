@@ -842,6 +842,7 @@ export const AgentCapSettingsResponse = Schema.Struct({
 	id: VideoId,
 	overrides: AgentViewerSettings,
 	effective: AgentViewerSettings,
+	personal: Schema.optional(Schema.Boolean),
 	inherited: Schema.Record({
 		key: Schema.String,
 		value: Schema.Array(
@@ -1372,6 +1373,10 @@ export const AgentViewerSettingsInput = Schema.Struct({
 });
 
 export const AgentCapDateInput = Schema.Struct({ createdAt: Schema.String });
+
+export const AgentCapPersonalInput = Schema.Struct({
+	personal: Schema.Boolean,
+});
 
 export const AgentFolderPath = Schema.Struct({ folderId: FolderId });
 
@@ -2327,6 +2332,14 @@ export class AgentManagementHttpApi extends HttpApiGroup.make("agentManagement")
 		addMutationErrors(HttpApiEndpoint.patch("updateCapDate", "/caps/:id/date"))
 			.setPath(AgentVideoPath)
 			.setPayload(AgentCapDateInput)
+			.addSuccess(AgentMutationResponse),
+	)
+	.add(
+		addMutationErrors(
+			HttpApiEndpoint.patch("updateCapPersonal", "/caps/:id/personal"),
+		)
+			.setPath(AgentVideoPath)
+			.setPayload(AgentCapPersonalInput)
 			.addSuccess(AgentMutationResponse),
 	)
 	.add(

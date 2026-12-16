@@ -222,6 +222,13 @@ export default function FolderVideosSection({
 				moveLocation={canMove ? location : undefined}
 				moveRootLabel={canMove ? rootLabel : undefined}
 				currentFolderId={currentFolderId}
+				personalCapIds={
+					location.type === "personal"
+						? initialVideos
+								.filter((cap) => cap.settings?.personal === true)
+								.map((cap) => cap.id)
+						: undefined
+				}
 			/>
 		</>
 	);

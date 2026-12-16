@@ -2,7 +2,8 @@
 
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
-import { sharedVideos, spaceVideos } from "@cap/database/schema";
+import { capIsVisibleInSpace } from "@cap/database/personal-caps";
+import { sharedVideos, spaceVideos, videos } from "@cap/database/schema";
 import type { Space } from "@cap/web-domain";
 import { and, eq, isNull } from "drizzle-orm";
 import { getOrganizationAccess } from "@/actions/organization/authorization";
@@ -55,8 +56,13 @@ export async function getSpaceVideoIds(spaceId: Space.SpaceIdOrOrganisationId) {
 						videoId: spaceVideos.videoId,
 					})
 					.from(spaceVideos)
+					.innerJoin(videos, eq(videos.id, spaceVideos.videoId))
 					.where(
-						and(eq(spaceVideos.spaceId, spaceId), isNull(spaceVideos.folderId)),
+						and(
+							eq(spaceVideos.spaceId, spaceId),
+							isNull(spaceVideos.folderId),
+							capIsVisibleInSpace(user.id, spaceId),
+						),
 					);
 
 		return {

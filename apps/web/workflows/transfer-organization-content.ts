@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { db } from "@cap/database";
+import { isPersonalCap } from "@cap/database/personal-caps";
 import * as Db from "@cap/database/schema";
 import { Storage } from "@cap/web-backend/src/Storage/index";
 import {
@@ -24,6 +25,7 @@ import {
 	MAX_CONTENT_TRANSFER_FOLDERS,
 	MAX_CONTENT_TRANSFER_VIDEOS,
 	moveContentTransferSourceKeys,
+	PERSONAL_CAPS_BLOCK_TRANSFER,
 } from "@/lib/content-transfer";
 import { enqueueVideoStorageNameSync } from "@/lib/sync-video-storage-names";
 import { runWorkflowPromise } from "@/lib/workflow-runtime";
@@ -565,6 +567,18 @@ async function copyAndVerifyObjects({
 	return { ...listed, copiedObjects, destinationPrefix: destination.prefix };
 }
 
+function assertNotPersonalOfSomeoneElse(
+	video: { ownerId: string; settings: unknown },
+	payload: ContentTransferPayload,
+) {
+	if (
+		isPersonalCap(video.settings) &&
+		video.ownerId !== payload.requestedByUserId &&
+		video.ownerId !== payload.targetUserId
+	)
+		throw new FatalError(PERSONAL_CAPS_BLOCK_TRANSFER);
+}
+
 async function getCurrentVideo(item: ContentTransferVideoPlan) {
 	const [video] = await db()
 		.select({
@@ -580,6 +594,7 @@ async function getCurrentVideo(item: ContentTransferVideoPlan) {
 			storageIntegrationOrganizationId: Db.storageIntegrations.organizationId,
 			uploadPhase: Db.videoUploads.phase,
 			source: Db.videos.source,
+			settings: Db.videos.settings,
 		})
 		.from(Db.videos)
 		.leftJoin(Db.s3Buckets, eq(Db.videos.bucket, Db.s3Buckets.id))
@@ -611,6 +626,7 @@ export async function transferOneVideo(
 	if (!current || current.orgId !== payload.organizationId) {
 		throw new FatalError(`Cap ${item.name} is no longer in this organization`);
 	}
+	assertNotPersonalOfSomeoneElse(current, payload);
 	if (
 		current.ownerId !== item.sourceOwnerId &&
 		current.ownerId !== payload.targetUserId
@@ -700,6 +716,7 @@ export async function transferOneVideo(
 				storageIntegrationId: Db.videos.storageIntegrationId,
 				uploadPhase: Db.videoUploads.phase,
 				source: Db.videos.source,
+				settings: Db.videos.settings,
 			})
 			.from(Db.videos)
 			.leftJoin(Db.videoUploads, eq(Db.videos.id, Db.videoUploads.videoId))
@@ -707,6 +724,7 @@ export async function transferOneVideo(
 			.limit(1)
 			.for("update");
 		if (!lockedVideo) throw new FatalError(`Cap ${item.name} no longer exists`);
+		assertNotPersonalOfSomeoneElse(lockedVideo, payload);
 		if (
 			lockedVideo.ownerId !== item.sourceOwnerId &&
 			lockedVideo.ownerId !== payload.targetUserId

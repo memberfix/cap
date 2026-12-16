@@ -1,5 +1,7 @@
 export const CONTENT_TRANSFER_KIND = "transfer_org_content" as const;
 export const MAX_CONTENT_TRANSFER_VIDEOS = 10_000;
+export const PERSONAL_CAPS_BLOCK_TRANSFER =
+	"This folder contains content that only its owner can move";
 export const MAX_CONTENT_TRANSFER_FOLDERS = 2_000;
 export const MAX_CONTENT_TRANSFER_SOURCE_FOLDERS = 10_000;
 

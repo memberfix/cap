@@ -98,6 +98,7 @@ describe("dashboard analytics space access", () => {
 			"7d",
 			undefined,
 			undefined,
+			"user-1",
 		);
 	});
 
@@ -111,6 +112,7 @@ describe("dashboard analytics space access", () => {
 			"7d",
 			"org-1",
 			undefined,
+			"user-1",
 		);
 	});
 
@@ -134,6 +136,7 @@ describe("dashboard analytics space access", () => {
 			"30d",
 			"space-1",
 			undefined,
+			"user-1",
 		);
 	});
 

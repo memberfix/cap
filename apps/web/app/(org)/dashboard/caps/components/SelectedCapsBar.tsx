@@ -6,11 +6,12 @@ import { faFilm } from "@fortawesome/free-solid-svg-icons/faFilm";
 import { faTrash } from "@fortawesome/free-solid-svg-icons/faTrash";
 import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion } from "framer-motion";
-import { FolderInput } from "lucide-react";
+import { Eye, EyeOff, FolderInput } from "lucide-react";
 import { useState } from "react";
 import { ConfirmationDialog } from "@/app/(org)/dashboard/_components/ConfirmationDialog";
 import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import type { MoveLocation } from "@/lib/move-items";
+import { PERSONAL_CAP_HINT, usePersonalCaps } from "@/lib/use-personal-caps";
 import { MoveItemsDialog } from "./MoveItemsDialog";
 
 interface SelectedCapsBarProps {
@@ -21,6 +22,7 @@ interface SelectedCapsBarProps {
 	moveLocation?: MoveLocation;
 	moveRootLabel?: string;
 	currentFolderId?: Folder.FolderId | null;
+	personalCapIds?: Video.VideoId[];
 }
 
 export const SelectedCapsBar = ({
@@ -31,7 +33,12 @@ export const SelectedCapsBar = ({
 	moveLocation,
 	moveRootLabel,
 	currentFolderId = null,
+	personalCapIds,
 }: SelectedCapsBarProps) => {
+	const { setPersonal, isPending: isSavingPersonal } = usePersonalCaps();
+	const allPersonal =
+		personalCapIds !== undefined &&
+		selectedCaps.every((id) => personalCapIds.includes(id));
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [moveOpen, setMoveOpen] = useState(false);
 
@@ -87,6 +94,27 @@ export const SelectedCapsBar = ({
 								>
 									<FolderInput className="size-4" />
 									Move
+								</Button>
+							)}
+							{personalCapIds && (
+								<Button
+									variant="gray"
+									title={PERSONAL_CAP_HINT}
+									disabled={isSavingPersonal}
+									onClick={() =>
+										setPersonal(selectedCaps, !allPersonal, () =>
+											setSelectedCaps([]),
+										)
+									}
+									className="flex gap-2 items-center text-sm"
+									size="sm"
+								>
+									{allPersonal ? (
+										<Eye className="size-4" />
+									) : (
+										<EyeOff className="size-4" />
+									)}
+									{allPersonal ? "Remove Personal" : "Mark Personal"}
 								</Button>
 							)}
 							<Button

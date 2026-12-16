@@ -78,6 +78,7 @@ const FolderPage = async (props: {
 					spaceOrOrg.variant === "space"
 						? { variant: "space", spaceId: spaceOrOrg.space.id }
 						: { variant: "org", organizationId: spaceOrOrg.organization.id },
+					user.id,
 				),
 				getFolderById(params.folderId),
 				Effect.promise(() => isOrganizationOwnerPro(orgId)),

@@ -3160,7 +3160,8 @@ const getCapAnalytics = Effect.fn("Mobile.getCapAnalytics")(function* (
 	}
 
 	const data = yield* Effect.tryPromise({
-		try: () => getOrgAnalyticsData(video.orgId, range, undefined, videoId),
+		try: () =>
+			getOrgAnalyticsData(video.orgId, range, undefined, videoId, user.id),
 		catch: () => new HttpApiError.InternalServerError(),
 	});
 	return {
@@ -3191,7 +3192,8 @@ const getOrganizationAnalytics = Effect.fn("Mobile.getOrganizationAnalytics")(
 		}
 
 		const data = yield* Effect.tryPromise({
-			try: () => getOrgAnalyticsData(organizationId, range, spaceId),
+			try: () =>
+				getOrgAnalyticsData(organizationId, range, spaceId, undefined, user.id),
 			catch: () => new HttpApiError.InternalServerError(),
 		});
 		return {

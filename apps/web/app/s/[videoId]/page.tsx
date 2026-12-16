@@ -1,5 +1,6 @@
 import { db } from "@cap/database";
 import { nanoIdLength } from "@cap/database/helpers";
+import { withoutPersonalFlag } from "@cap/database/personal-caps";
 import {
 	comments,
 	organizationMembers,
@@ -1005,6 +1006,10 @@ async function AuthorizedContent({
 		sharedOrganizations: sharedOrganizations,
 		password: null,
 		folderId: user?.id === video.owner.id ? video.folderId : null,
+		videoSettings:
+			user?.id === video.owner.id
+				? video.videoSettings
+				: withoutPersonalFlag(video.videoSettings),
 		orgSettings: video.orgSettings || null,
 		organizationName: video.organizationName,
 		organizationIconUrl: resolvedImages.organization,

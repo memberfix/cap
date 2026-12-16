@@ -1,6 +1,11 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import {
+	capIsVisibleInSpace,
+	spaceVideoIsVisible,
+	withoutPersonalFlag,
+} from "@cap/database/personal-caps";
+import {
 	comments,
 	folders,
 	organizationMembers,
@@ -54,6 +59,7 @@ export type SpaceMemberData = {
 async function fetchFolders(
 	spaceId: Space.SpaceIdOrOrganisationId,
 	allSpacesEntry: boolean,
+	userId: User.UserId,
 ) {
 	const table = allSpacesEntry ? sharedVideos : spaceVideos;
 	return db()
@@ -67,6 +73,7 @@ async function fetchFolders(
 			createdAt: folders.createdAt,
 			videoCount: sql<number>`(
           SELECT COUNT(*) FROM ${table} WHERE ${table}.folderId = folders.id
+            AND ${allSpacesEntry ? sql`TRUE` : spaceVideoIsVisible(userId, spaceId)}
         )`,
 		})
 		.from(folders)
@@ -306,6 +313,7 @@ export default async function SharedCapsPage(props: {
 
 	if (spaceOrOrg.variant === "space") {
 		const { space } = spaceOrOrg;
+		const visibleInSpace = capIsVisibleInSpace(user.id, space.id);
 
 		async function fetchSpaceVideos(
 			spaceId: Space.SpaceIdOrOrganisationId,
@@ -326,6 +334,7 @@ export default async function SharedCapsPage(props: {
 						eq(spaceVideos.spaceId, spaceId),
 						isNull(spaceVideos.folderId),
 						isNull(organizations.tombstoneAt),
+						visibleInSpace,
 					),
 				)
 				.orderBy(desc(videos.effectiveCreatedAt), desc(videos.id))
@@ -386,6 +395,7 @@ export default async function SharedCapsPage(props: {
 							eq(spaceVideos.spaceId, spaceId),
 							isNull(spaceVideos.folderId),
 							isNull(organizations.tombstoneAt),
+							visibleInSpace,
 						),
 					),
 			]);
@@ -404,7 +414,7 @@ export default async function SharedCapsPage(props: {
 		] = await Promise.all([
 			fetchSpaceMembers(space.id).pipe(runPromise),
 			fetchOrganizationMembers(space.organizationId).pipe(runPromise),
-			fetchFolders(space.id, false),
+			fetchFolders(space.id, false, user.id),
 			fetchSpaceVideos(space.id, page, limit),
 			fetchOrganizationSettings(space.organizationId),
 		]);
@@ -440,6 +450,10 @@ export default async function SharedCapsPage(props: {
 			});
 			return {
 				...videoWithoutEffectiveDate,
+				settings:
+					video.ownerId === user.id
+						? video.settings
+						: withoutPersonalFlag(video.settings),
 				id: Video.VideoId.make(video.id),
 				hasInheritedPassword: rules.hasInheritedPassword,
 				inheritedPasswordSources: rules.inheritedPasswordSources,
@@ -565,7 +579,7 @@ export default async function SharedCapsPage(props: {
 		] = await Promise.all([
 			fetchOrganizationVideos(organization.id, page, limit),
 			fetchOrganizationMembers(organization.id).pipe(runPromise),
-			fetchFolders(organization.id, true),
+			fetchFolders(organization.id, true, user.id),
 			fetchOrganizationSettings(organization.id),
 		]);
 		const thumbnails = seedThumbnailUrls(
@@ -591,6 +605,10 @@ export default async function SharedCapsPage(props: {
 			});
 			return {
 				...videoWithoutEffectiveDate,
+				settings:
+					video.ownerId === user.id
+						? video.settings
+						: withoutPersonalFlag(video.settings),
 				id: Video.VideoId.make(video.id),
 				hasInheritedPassword: rules.hasInheritedPassword,
 				inheritedPasswordSources: rules.inheritedPasswordSources,

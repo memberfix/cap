@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { User } from "@cap/web-domain";
 import type { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getOrgAnalyticsData } from "@/app/(org)/dashboard/analytics/data";
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	fallback: false,
 	failTinybird: false,
 	failDatabase: false,
+	personalOfOthers: [] as string[],
 	pending: null as Array<() => void> | null,
 }));
 vi.mock("server-only", () => ({}));
@@ -43,6 +45,9 @@ vi.mock("@/lib/server", async () => {
 	};
 });
 
+const viewer = User.UserId.make("user-1");
+const load = (range: AnalyticsRange, spaceId?: string, capId?: string) =>
+	getOrgAnalyticsData("org-1", range, spaceId, capId, viewer);
 const now = new Date("2026-01-08T12:00:00Z");
 const bucket = "2026-01-07T00:00:00Z";
 const hourlyBucket = "2026-01-07T13:00:00Z";
@@ -71,6 +76,10 @@ function installQueries() {
 			}
 			if (statement.includes("MIN(")) {
 				return { rows: [[new Date("2026-01-01T12:00:00Z")]] };
+			}
+			if (statement.includes("$.personal")) {
+				expect(params).toContain("user-1");
+				return { rows: mocks.personalOfOthers.map((id) => [id]) };
 			}
 			if (statement.startsWith("select `id`, `name`")) {
 				return {
@@ -195,7 +204,7 @@ function expected(
 async function measureRounds(spaceId?: string) {
 	mocks.pending = [];
 	let settled = false;
-	const result = getOrgAnalyticsData("org-1", "7d", spaceId).finally(() => {
+	const result = load("7d", spaceId).finally(() => {
 		settled = true;
 	});
 	let rounds = 0;
@@ -228,6 +237,7 @@ beforeEach(() => {
 	mocks.fallback = false;
 	mocks.failTinybird = false;
 	mocks.failDatabase = false;
+	mocks.personalOfOthers = [];
 	mocks.pending = null;
 	installQueries();
 });
@@ -236,19 +246,17 @@ describe("dashboard analytics loader", () => {
 	it.each(["24h", "30d"] as const)(
 		"preserves %s range buckets",
 		async (range) => {
-			expect(await getOrgAnalyticsData("org-1", range)).toEqual(
-				expected(undefined, range),
-			);
+			expect(await load(range)).toEqual(expected(undefined, range));
 		},
 	);
 	it.each([undefined, "space-1"])(
 		"preserves the full response for space %s",
 		async (spaceId) => {
 			mocks.size = spaceId ? 20 : 200;
-			expect(await getOrgAnalyticsData("org-1", "7d", spaceId)).toEqual(
+			expect(await load("7d", spaceId)).toEqual(
 				expected(undefined, "7d", mocks.size),
 			);
-			expect(mocks.query).toHaveBeenCalledTimes(spaceId ? 5 : 4);
+			expect(mocks.query).toHaveBeenCalledTimes(spaceId ? 6 : 5);
 			expect(mocks.tinybirdQuery).toHaveBeenCalledTimes(7);
 			if (spaceId) {
 				for (const [statement] of mocks.tinybirdQuery.mock.calls) {
@@ -265,18 +273,24 @@ describe("dashboard analytics loader", () => {
 	);
 	it("keeps the cap filter, name and suppression of top caps", async () => {
 		mocks.size = 1;
-		expect(
-			await getOrgAnalyticsData("org-1", "7d", undefined, "cap-3"),
-		).toEqual(expected("cap-3"));
+		expect(await load("7d", undefined, "cap-3")).toEqual(expected("cap-3"));
 		expect(mocks.query).toHaveBeenCalledTimes(4);
 		expect(mocks.tinybirdQuery).toHaveBeenCalledTimes(6);
 		for (const [statement] of mocks.tinybirdQuery.mock.calls) {
 			expect(statement).toContain("AND pathname IN ('/s/cap-3')");
 		}
 	});
+	it("drops other people's Personal Caps from the top list, ID included", async () => {
+		mocks.personalOfOthers = ["cap-0", "cap-4"];
+		const data = await load("7d");
+		const ids = data.breakdowns.topCaps.map((cap) => cap.id);
+		expect(ids).toHaveLength(8);
+		expect(JSON.stringify(data)).not.toContain("cap-0");
+		expect(JSON.stringify(data)).not.toContain("cap-4");
+	});
 	it("does not query analytics for an empty space", async () => {
 		mocks.emptySpace = true;
-		const data = await getOrgAnalyticsData("org-1", "7d", "empty");
+		const data = await load("7d", "empty");
 		expect(data.counts).toEqual({
 			caps: 0,
 			views: 0,
@@ -292,13 +306,13 @@ describe("dashboard analytics loader", () => {
 	});
 	it("preserves aggregate-to-raw fallback output", async () => {
 		mocks.fallback = true;
-		expect(await getOrgAnalyticsData("org-1", "7d")).toEqual(expected());
+		expect(await load("7d")).toEqual(expected());
 		expect(mocks.tinybirdQuery).toHaveBeenCalledTimes(14);
 	});
 	it("keeps SQL counts when Tinybird fails", async () => {
 		mocks.failTinybird = true;
 		vi.spyOn(console, "error").mockImplementation(() => {});
-		const data = await getOrgAnalyticsData("org-1", "7d");
+		const data = await load("7d");
 		expect(data.counts).toEqual({
 			caps: 200,
 			views: 0,
@@ -312,12 +326,12 @@ describe("dashboard analytics loader", () => {
 	});
 	it("still rejects database failures", async () => {
 		mocks.failDatabase = true;
-		await expect(getOrgAnalyticsData("org-1", "7d")).rejects.toThrow();
+		await expect(load("7d")).rejects.toThrow();
 	});
 	it("resolves lifetime bounds before querying analytics", async () => {
-		expect(await getOrgAnalyticsData("org-1", "lifetime")).toEqual(expected());
+		expect(await load("lifetime")).toEqual(expected());
 		expect(mocks.query.mock.calls[0]?.[0]).toContain("MIN(");
-		expect(mocks.query).toHaveBeenCalledTimes(5);
+		expect(mocks.query).toHaveBeenCalledTimes(6);
 	});
 	it("overlaps independent SQL and Tinybird reads in two rounds", async () => {
 		const { data, rounds } = await measureRounds();
@@ -343,7 +357,7 @@ describe("dashboard analytics loader", () => {
 						const times: number[] = [];
 						for (let iteration = 0; iteration < 7; iteration++) {
 							const start = performance.now();
-							expect(await getOrgAnalyticsData("org-1", "7d", spaceId)).toEqual(
+							expect(await load("7d", spaceId)).toEqual(
 								expected(undefined, "7d", mocks.size),
 							);
 							times.push(performance.now() - start);

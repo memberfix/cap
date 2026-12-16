@@ -255,9 +255,11 @@ describe("space and folder page round trips", () => {
 	it("loads folder videos in two round trips", async () => {
 		const result = await countRoundTrips(
 			() =>
-				getVideosByFolderId(Folder.FolderId.make("folder-1"), {
-					variant: "user",
-				}).pipe(
+				getVideosByFolderId(
+					Folder.FolderId.make("folder-1"),
+					{ variant: "user" },
+					User.UserId.make("user-1"),
+				).pipe(
 					Effect.provide(Database.Default),
 					Effect.provide(ImageUploads.Default),
 					Effect.runPromise,
