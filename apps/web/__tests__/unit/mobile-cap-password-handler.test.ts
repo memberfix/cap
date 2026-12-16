@@ -106,7 +106,7 @@ vi.mock("@/lib/server", async () => {
 		getAnalytics: () => Effect.succeed({ count: 0 }),
 	} as unknown as Context.Tag.Service<typeof Videos>);
 	const policy = Layer.succeed(VideosPolicy, {
-		canView: () => Effect.void,
+		canParticipate: () => Effect.void,
 	} as unknown as Context.Tag.Service<typeof VideosPolicy>);
 	const auth = Layer.succeed(
 		HttpAuthMiddleware,

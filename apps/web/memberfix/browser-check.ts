@@ -167,7 +167,10 @@ try {
 	await admin.screenshot({ path: `${shots}/12-admin-private.png` });
 
 	await admin.goto(`${base}/dashboard/caps`);
-	await admin.getByText("Search caps, spaces, settings").first().click();
+	await admin.getByText("My Caps").filter({ visible: true }).first().waitFor();
+	await admin.waitForTimeout(1_000);
+	await admin.keyboard.press("Control+K");
+	await admin.getByRole("dialog").waitFor();
 	await admin.keyboard.type("Test recording", { delay: 30 });
 	const found = admin.getByRole("dialog");
 	for (const cap of seen) await found.getByText(cap.name).first().waitFor();

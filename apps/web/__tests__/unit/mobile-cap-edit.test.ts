@@ -139,7 +139,7 @@ vi.mock("@/lib/server", async () => {
 					Layer.provide(Layer.mock(Videos, { _tag: "Videos" })),
 					Layer.provide(
 						Layer.succeed(VideosPolicy, {
-							canView: () => Effect.succeed("granted"),
+							canParticipate: () => Effect.succeed("granted"),
 						} as never),
 					),
 					Layer.provide(Layer.mock(ImageUploads, { _tag: "ImageUploads" })),

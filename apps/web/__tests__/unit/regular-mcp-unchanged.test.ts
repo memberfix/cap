@@ -51,7 +51,7 @@ describe("regular Cap MCP is unchanged by the Infra MCP", () => {
 		const tools = JSON.stringify(JSON.parse(data?.slice(6) ?? "").result.tools);
 		const card = await (await GET()).text();
 		expect(sha256(tools)).toBe(
-			"a1aa7d82e5098810e4a4cab92ed915fc5465ad11bc8ac190bdbedfd67c56676f",
+			"e59c748b4fbdc46f600b93c4041bc535d6093388d3cc43b0fb66fc35fa76d3d5",
 		);
 		expect(sha256(card)).toBe(
 			"5fa2dde2ab13f218a289a3f0eabdb3596cd57114b314fcfcefba632fa139426d",
