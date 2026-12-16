@@ -20,7 +20,7 @@ import {
 } from "@cap/web-backend";
 import type { Organisation, User } from "@cap/web-domain";
 import { Video } from "@cap/web-domain";
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { Effect, Option } from "effect";
 import {
 	decodeAgentCursor,

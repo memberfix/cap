@@ -159,7 +159,11 @@ try {
 	const privateCap = caps[0];
 	assert(privateCap);
 	await admin.goto(`${base}/s/${privateCap.id}`);
-	await admin.getByText(privateCap.name).first().waitFor();
+	await admin
+		.getByText(privateCap.name)
+		.filter({ visible: true })
+		.first()
+		.waitFor();
 	await admin.screenshot({ path: `${shots}/12-admin-private.png` });
 
 	const denied = await owner.goto(`${base}/dashboard/everyone`);

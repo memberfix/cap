@@ -102,6 +102,7 @@ function run(ids: string[]) {
 							check(video, password).pipe(Effect.exit),
 						),
 					canView: vi.fn(),
+					canParticipate: vi.fn(),
 					isOwner: vi.fn(),
 					isOwnerLoaded: vi.fn(),
 					getViewableById: vi.fn(),
