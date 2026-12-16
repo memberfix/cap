@@ -1,3 +1,10 @@
+> [!NOTE]
+> **This is MemberFix's modified version of [Cap](https://github.com/CapSoftware/Cap)**, made for our own self-hosted Cap. It is not affiliated with or supported by Cap Software, Inc.
+>
+> - The `upstream` branch is Cap's original code, unchanged. [Compare it with `main`](https://github.com/memberfix/cap/compare/upstream...main) to see what we changed.
+> - It keeps Cap's license: AGPLv3, with the exceptions listed in [LICENSE](LICENSE).
+> - For Cap itself, its apps and its support, use the original project.
+
 <p align="center">
 	<img width="150" height="150" src="https://github.com/CapSoftware/Cap/blob/main/apps/desktop-gpui/icons/Square310x310Logo.png" alt="Cap logo">
 </p>
