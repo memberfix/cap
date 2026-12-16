@@ -18,6 +18,7 @@ vi.mock("@cap/database", () => ({
 			const chain = {
 				from: () => chain,
 				innerJoin: () => chain,
+				leftJoin: () => chain,
 				where: () => whereResult,
 			};
 			return chain;
@@ -56,6 +57,27 @@ describe("hosted MCP data limits", () => {
 		).toBeNull();
 		expect(databaseState.selectCount).toBe(1);
 		expect(runPromise).not.toHaveBeenCalled();
+	});
+
+	it("continues a long transcript from cueOffset", async () => {
+		const time = (second: number) =>
+			`00:00:${String(second).padStart(2, "0")}.000`;
+		const vtt = `WEBVTT\n\n${Array.from(
+			{ length: 35 },
+			(_, i) => `${i + 1}\n${time(i)} --> ${time(i + 1)}\nLine ${i + 1}\n`,
+		).join("\n")}`;
+		databaseState.results = [[ownedRow], [], [ownedRow], []];
+		runPromise.mockResolvedValue(vtt);
+		const owner = User.UserId.make("owner");
+
+		const start = await getMcpCapContext(owner, "video-1");
+		expect(start?.cues).toHaveLength(30);
+		expect(start).toMatchObject({ hasMoreCues: true, nextCueOffset: 30 });
+		const rest = await getMcpCapContext(owner, "video-1", undefined, 30);
+		expect(rest?.cues.map((cue) => cue.text)).toEqual(
+			[31, 32, 33, 34, 35].map((line) => `Line ${line}`),
+		);
+		expect(rest).toMatchObject({ hasMoreCues: false, nextCueOffset: null });
 	});
 
 	it("honors disabled summary and transcript settings before accessing storage", async () => {
