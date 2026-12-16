@@ -100,6 +100,7 @@ export const SelectedCapsBar = ({
 								<Button
 									variant="gray"
 									title={PERSONAL_CAP_HINT}
+									aria-label={allPersonal ? "Remove Personal" : "Mark Personal"}
 									disabled={isSavingPersonal}
 									onClick={() =>
 										setPersonal(selectedCaps, !allPersonal, () =>
@@ -114,7 +115,9 @@ export const SelectedCapsBar = ({
 									) : (
 										<EyeOff className="size-4" />
 									)}
-									{allPersonal ? "Remove Personal" : "Mark Personal"}
+									<span className="hidden sm:inline">
+										{allPersonal ? "Remove Personal" : "Mark Personal"}
+									</span>
 								</Button>
 							)}
 							<Button

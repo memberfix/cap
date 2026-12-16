@@ -36,8 +36,25 @@ async function signIn(
 	return page;
 }
 
-const [first, second, third] = caps;
-assert(first && second && third);
+async function selectCaps(
+	page: Awaited<ReturnType<typeof signIn>>,
+	count: number,
+) {
+	for (let selected = 1; selected <= count; selected++) {
+		await page
+			.getByRole("button", { name: "Select cap" })
+			.first()
+			.click({ force: true });
+		await page
+			.getByRole("button", { name: "Deselect cap" })
+			.nth(selected - 1)
+			.waitFor();
+	}
+	await page.waitForTimeout(600);
+}
+
+const [first] = caps;
+assert(first);
 let failed: unknown;
 const owner = await signIn(people.owner);
 
@@ -46,9 +63,7 @@ try {
 	await owner.getByText(first.name).first().waitFor();
 	await owner.screenshot({ path: `${shots}/1-my-caps.png` });
 
-	const boxes = owner.getByRole("button", { name: "Select cap" });
-	await boxes.nth(0).click({ force: true });
-	await boxes.nth(0).click({ force: true });
+	await selectCaps(owner, 2);
 	await owner.getByRole("button", { name: "Mark Personal" }).waitFor();
 	await owner.screenshot({ path: `${shots}/2-two-selected.png` });
 	await owner.getByRole("button", { name: "Mark Personal" }).click();
@@ -88,11 +103,20 @@ try {
 	await phone.getByRole("menuitem", { name: /Personal/ }).waitFor();
 	await phone.screenshot({ path: `${shots}/6-phone-menu.png` });
 
+	await phone.goto(`${base}/dashboard/caps`);
+	await phone.getByText(first.name).first().waitFor();
+	await selectCaps(phone, 1);
+	const bar = await phone
+		.getByRole("button", { name: /^(Mark|Remove) Personal$/ })
+		.boundingBox();
+	assert(bar && bar.x >= 0 && bar.x + bar.width <= 390, "fits on a phone");
+	await phone.screenshot({ path: `${shots}/7-phone-selected.png` });
+
 	const admin = await signIn(people.admin);
 	const space = await admin.goto(`${base}/dashboard/spaces/${spaceId}`);
 	await admin.getByText(target.name).first().waitFor();
 	const spaceHtml = (await space?.text()) ?? "";
-	await admin.screenshot({ path: `${shots}/7-admin-space.png` });
+	await admin.screenshot({ path: `${shots}/8-admin-space.png` });
 	for (const name of personal) {
 		assert(!spaceHtml.includes(name), `${name} is not sent to the admin`);
 		assert.equal(await admin.getByText(name).count(), 0);
@@ -112,7 +136,7 @@ try {
 		await admin.getByRole("button", { name: /^Personal:/ }).count(),
 		0,
 	);
-	await admin.screenshot({ path: `${shots}/8-admin-link.png` });
+	await admin.screenshot({ path: `${shots}/9-admin-link.png` });
 	console.log("Personal works in the browser");
 } catch (error) {
 	failed = error;
