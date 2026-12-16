@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { encode } from "next-auth/jwt";
+import { caps, people, spaceId } from "./fixture";
+
+const { chromium } = createRequire(`${process.env.PLAYWRIGHT_DIR}index.js`)(
+	"playwright-core",
+);
+const shots = process.env.SHOTS ?? "shots";
+const base = process.env.WEB_URL ?? "http://localhost:3000";
+mkdirSync(shots, { recursive: true });
+
+const browser = await chromium.launch({ channel: "chrome" });
+
+async function signIn(
+	person: (typeof people)[keyof typeof people],
+	options: Record<string, unknown> = {},
+) {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+		...options,
+	});
+	await context.addCookies([
+		{
+			name: "next-auth.session-token",
+			value: await encode({
+				token: { ...person, sessionVersion: 0 },
+				secret: process.env.NEXTAUTH_SECRET ?? "",
+			}),
+			url: base,
+		},
+	]);
+	const page = await context.newPage();
+	page.setDefaultTimeout(30_000);
+	return page;
+}
+
+const [first, second, third] = caps;
+assert(first && second && third);
+let failed: unknown;
+const owner = await signIn(people.owner);
+
+try {
+	await owner.goto(`${base}/dashboard/caps`);
+	await owner.getByText(first.name).first().waitFor();
+	await owner.screenshot({ path: `${shots}/1-my-caps.png` });
+
+	const boxes = owner.getByRole("button", { name: "Select cap" });
+	await boxes.nth(0).click({ force: true });
+	await boxes.nth(0).click({ force: true });
+	await owner.getByRole("button", { name: "Mark Personal" }).waitFor();
+	await owner.screenshot({ path: `${shots}/2-two-selected.png` });
+	await owner.getByRole("button", { name: "Mark Personal" }).click();
+	await owner.getByText("2 Caps are now Personal").waitFor();
+	await owner.reload();
+	await owner.getByText(first.name).first().waitFor();
+	assert.equal(await owner.getByText("Personal", { exact: true }).count(), 2);
+	await owner.screenshot({ path: `${shots}/3-badges.png` });
+
+	const personal: string[] = [];
+	for (const cap of caps) {
+		await owner.goto(`${base}/s/${cap.id}`);
+		const button = owner.getByRole("button", { name: /^Personal: (on|off)$/ });
+		await button.waitFor();
+		if ((await button.textContent())?.includes("on")) personal.push(cap.name);
+	}
+	assert.equal(personal.length, 2, "two Caps show Personal: on");
+	const open = caps.filter((cap) => !personal.includes(cap.name));
+	const target = open[0];
+	assert(target);
+
+	await owner.goto(`${base}/s/${target.id}`);
+	await owner.getByRole("button", { name: "Personal: off" }).click();
+	await owner.getByRole("button", { name: "Personal: on" }).waitFor();
+	await owner.screenshot({ path: `${shots}/4-cap-page-on.png` });
+	await owner.reload();
+	await owner.getByRole("button", { name: "Personal: on" }).click();
+	await owner.getByRole("button", { name: "Personal: off" }).waitFor();
+	await owner.screenshot({ path: `${shots}/5-cap-page-off.png` });
+
+	const phone = await signIn(people.owner, {
+		viewport: { width: 390, height: 844 },
+		colorScheme: "dark",
+	});
+	await phone.goto(`${base}/s/${target.id}`);
+	await phone.getByRole("button", { name: "Manage Cap" }).click();
+	await phone.getByRole("menuitem", { name: /Personal/ }).waitFor();
+	await phone.screenshot({ path: `${shots}/6-phone-menu.png` });
+
+	const admin = await signIn(people.admin);
+	const space = await admin.goto(`${base}/dashboard/spaces/${spaceId}`);
+	await admin.getByText(target.name).first().waitFor();
+	const spaceHtml = (await space?.text()) ?? "";
+	await admin.screenshot({ path: `${shots}/7-admin-space.png` });
+	for (const name of personal) {
+		assert(!spaceHtml.includes(name), `${name} is not sent to the admin`);
+		assert.equal(await admin.getByText(name).count(), 0);
+	}
+
+	const hidden = caps.find((cap) => personal.includes(cap.name));
+	assert(hidden);
+	const link = await admin.goto(`${base}/s/${hidden.id}`);
+	assert.equal(link?.status(), 200, "the public link still opens");
+	const linkHtml = (await link?.text()) ?? "";
+	assert(linkHtml.includes(hidden.name));
+	assert(
+		!/personal\\*"\s*:\s*true/.test(linkHtml),
+		"the mark is not sent to other viewers",
+	);
+	assert.equal(
+		await admin.getByRole("button", { name: /^Personal:/ }).count(),
+		0,
+	);
+	await admin.screenshot({ path: `${shots}/8-admin-link.png` });
+	console.log("Personal works in the browser");
+} catch (error) {
+	failed = error;
+	await owner.screenshot({ path: `${shots}/failed.png` });
+} finally {
+	await browser.close();
+}
+if (failed) throw failed;
