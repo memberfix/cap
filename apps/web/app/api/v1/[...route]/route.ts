@@ -12,6 +12,12 @@ import { nanoId, nanoIdLong } from "@cap/database/helpers";
 import { isPersonalCap, writePersonalCaps } from "@cap/database/personal-caps";
 import { releaseProSeatSubscription } from "@cap/database/pro-seat-subscription";
 import * as Db from "@cap/database/schema";
+import {
+	capIsInSuperAdminView,
+	capMatchesSearch,
+	getSuperAdminCapAccess,
+	getSuperAdminOrganization,
+} from "@cap/database/super-admin";
 import { getNewVideoPublic } from "@cap/database/video-sharing-default";
 import { serverEnv } from "@cap/env";
 import { STRIPE_PLAN_IDS, stripe, userIsPro } from "@cap/utils";
@@ -722,9 +728,26 @@ const toCapSummary = (
 	rules: ReturnType<typeof rulesForRow>,
 	principal: Agent.AgentPrincipal["Type"],
 	locked: boolean,
+	viewOnly = false,
 ): (typeof Agent.AgentCapSummary)["Type"] => {
 	const metadata = normalizeAgentMetadata(row.metadata);
 	const isOwner = row.ownerId === principal.id;
+	const capabilities = agentCapabilities({
+		isOwner,
+		hasReadScope: hasScope(principal, "caps:read"),
+		hasCommentScope: hasScope(principal, "caps:comment"),
+		hasWriteScope: hasScope(principal, "caps:write"),
+		hasProcessScope: hasScope(principal, "caps:process"),
+		hasDeleteScope: hasScope(principal, "caps:delete"),
+		passwordRequired: locked,
+		transcriptStatus: row.transcriptionStatus,
+		hasSummary:
+			typeof metadata.summary === "string" && metadata.summary.length > 0,
+		hasChapters:
+			Array.isArray(metadata.chapters) && metadata.chapters.length > 0,
+		settings: rules.settings,
+	});
+	const notAllowed = { allowed: false, reason: "OWNER_ONLY" as const };
 	return {
 		id: row.id,
 		shareUrl: `${serverEnv().WEB_URL}/s/${row.id}`,
@@ -746,21 +769,9 @@ const toCapSummary = (
 			reactions: Number(row.reactionCount),
 		},
 		status: getStatus(row),
-		capabilities: agentCapabilities({
-			isOwner,
-			hasReadScope: hasScope(principal, "caps:read"),
-			hasCommentScope: hasScope(principal, "caps:comment"),
-			hasWriteScope: hasScope(principal, "caps:write"),
-			hasProcessScope: hasScope(principal, "caps:process"),
-			hasDeleteScope: hasScope(principal, "caps:delete"),
-			passwordRequired: locked,
-			transcriptStatus: row.transcriptionStatus,
-			hasSummary:
-				typeof metadata.summary === "string" && metadata.summary.length > 0,
-			hasChapters:
-				Array.isArray(metadata.chapters) && metadata.chapters.length > 0,
-			settings: rules.settings,
-		}),
+		capabilities: viewOnly
+			? { ...capabilities, comment: notAllowed, react: notAllowed }
+			: capabilities,
 	};
 };
 
@@ -769,6 +780,10 @@ const getViewableVideo = Effect.fn("Agent.getViewableVideo")(function* (
 	verifiedPasswordHashes?: ReadonlyArray<string>,
 ) {
 	const principal = yield* Agent.AgentPrincipal;
+	const access = yield* Effect.promise(() =>
+		getSuperAdminCapAccess(principal.id, videoId),
+	);
+	if (access === "hidden") return yield* Effect.fail(new Video.NotFoundError());
 	const request = yield* HttpServerRequest.HttpServerRequest;
 	const grant =
 		verifiedPasswordHashes === undefined
@@ -807,11 +822,14 @@ const getViewableCap = Effect.fn("Agent.getViewableCap")(function* (
 	if (!row) return yield* Effect.fail(new Video.NotFoundError());
 	const spaces = yield* spaceRulesResult;
 	const rules = rulesForRow(row, spaces);
+	const access = yield* Effect.promise(() =>
+		getSuperAdminCapAccess(principal.id, videoId),
+	);
 	return {
 		video,
 		row,
 		rules,
-		cap: toCapSummary(row, rules, principal, false),
+		cap: toCapSummary(row, rules, principal, false, access === "view_only"),
 	};
 });
 
@@ -835,6 +853,9 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 	if (search && search.length > 200) {
 		return yield* badRequest(requestId, "search is too long");
 	}
+	const superAdminOrganization = yield* Effect.promise(() =>
+		getSuperAdminOrganization(principal.id),
+	);
 
 	const rows = yield* database.use((db) => {
 		const organizationId = params.organizationId
@@ -889,12 +910,34 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 					folderId ? eq(Db.spaceVideos.folderId, folderId) : undefined,
 				),
 			);
+		const everyonesCaps = superAdminOrganization
+			? db
+					.select({ videoId: Db.videos.id })
+					.from(Db.videos)
+					.where(
+						and(
+							capIsInSuperAdminView(superAdminOrganization),
+							organizationId ? eq(Db.videos.orgId, organizationId) : undefined,
+							folderId ? eq(Db.videos.folderId, folderId) : undefined,
+						),
+					)
+			: null;
 		const accessibleCaps =
 			params.scope === "owned"
 				? ownedCaps.as("accessible_caps")
 				: params.scope === "shared"
-					? union(organizationCaps, spaceCaps).as("accessible_caps")
-					: union(ownedCaps, organizationCaps, spaceCaps).as("accessible_caps");
+					? everyonesCaps
+						? union(organizationCaps, spaceCaps, everyonesCaps).as(
+								"accessible_caps",
+							)
+						: union(organizationCaps, spaceCaps).as("accessible_caps")
+					: everyonesCaps
+						? union(ownedCaps, organizationCaps, spaceCaps, everyonesCaps).as(
+								"accessible_caps",
+							)
+						: union(ownedCaps, organizationCaps, spaceCaps).as(
+								"accessible_caps",
+							);
 		const cursorFilter = cursor
 			? or(
 					lt(Db.videos.updatedAt, new Date(cursor.updatedAt)),
@@ -910,7 +953,7 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 				: undefined,
 			isNull(Db.organizations.tombstoneAt),
 			search
-				? sql`${Db.videos.name} LIKE ${`%${escapeAgentLikePattern(search)}%`} ESCAPE '!'`
+				? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`)
 				: undefined,
 			updatedAfter ? gt(Db.videos.updatedAt, updatedAfter) : undefined,
 			cursorFilter,
@@ -967,11 +1010,15 @@ const listCaps = Effect.fn("Agent.listCaps")(function* (
 	const caps = pageRows.map((row) => {
 		const rules = rulesForRow(row, spaces);
 		const isOwner = row.ownerId === principal.id;
+		const inSuperAdminView =
+			row.orgId === superAdminOrganization && !isPersonalCap(row.videoSettings);
+		const hasPassword = row.hasPassword || rules.hasInheritedPassword;
 		return toCapSummary(
 			row,
 			rules,
 			principal,
-			!isOwner && (row.hasPassword || rules.hasInheritedPassword),
+			!isOwner && !inSuperAdminView && hasPassword,
+			!isOwner && inSuperAdminView && (!row.public || hasPassword),
 		);
 	});
 	const last = pageRows.at(-1);

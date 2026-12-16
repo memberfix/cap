@@ -46,7 +46,7 @@ export const createCapMcpServer = (userId: User.UserId) => {
 		{
 			title: "List Cap recordings",
 			description:
-				"Find recordings in your owned Cap library by title. Returns up to 20 recordings and a cursor for the next page.",
+				"Find recordings you own by title or AI summary. A super admin also finds the recordings of everyone in the organization. Returns up to 20 recordings and a cursor for the next page.",
 			inputSchema: fromJsonSchema<{ search?: string; cursor?: string }>({
 				type: "object",
 				properties: {
@@ -71,7 +71,7 @@ export const createCapMcpServer = (userId: User.UserId) => {
 		{
 			title: "Get a Cap recording",
 			description:
-				"Get title, duration, status, and share URL for one recording you own.",
+				"Get title, duration, status, and share URL for one recording you own or may see as super admin.",
 			inputSchema: fromJsonSchema<{ id: string }>({
 				type: "object",
 				properties: { id: { type: "string", minLength: 5, maxLength: 128 } },
@@ -96,12 +96,17 @@ export const createCapMcpServer = (userId: User.UserId) => {
 		{
 			title: "Read a Cap recording",
 			description:
-				"Read the summary and up to 30 timestamped transcript cues from one recording you own. Optional query filters cues in that recording.",
-			inputSchema: fromJsonSchema<{ id: string; query?: string }>({
+				"Read the summary and up to 30 timestamped transcript cues from one recording you own or may see as super admin. Optional query filters cues in that recording. To read on, pass nextCueOffset from the last answer as cueOffset.",
+			inputSchema: fromJsonSchema<{
+				id: string;
+				query?: string;
+				cueOffset?: number;
+			}>({
 				type: "object",
 				properties: {
 					id: { type: "string", minLength: 5, maxLength: 128 },
 					query: { type: "string", maxLength: 80 },
+					cueOffset: { type: "integer", minimum: 0, maximum: 100_000 },
 				},
 				required: ["id"],
 				additionalProperties: false,
@@ -109,10 +114,10 @@ export const createCapMcpServer = (userId: User.UserId) => {
 			annotations: { ...readOnly, title: "Read a Cap recording" },
 			_meta: { ui: { resourceUri: cardUri }, "openai/outputTemplate": cardUri },
 		},
-		async ({ id, query }) => {
+		async ({ id, query, cueOffset }) => {
 			try {
 				const { getMcpCapContext } = await import("./mcp-data");
-				const context = await getMcpCapContext(userId, id, query);
+				const context = await getMcpCapContext(userId, id, query, cueOffset);
 				return context ? result(context) : failure(new Error("Cap not found"));
 			} catch (error) {
 				return failure(error);

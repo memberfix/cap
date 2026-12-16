@@ -26,6 +26,7 @@ export type SharedContext = {
 	activeSpace: Spaces | null;
 	user: CurrentUser;
 	userCapsCount: number | null;
+	canSeeEveryonesCaps: boolean;
 	toggleSidebarCollapsed: () => void;
 	anyNewNotifications: boolean;
 	userPreferences: UserPreferences;

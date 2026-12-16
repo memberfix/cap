@@ -24,7 +24,7 @@ import { faCircleInfo } from "@fortawesome/free-solid-svg-icons/faCircleInfo";
 import { faLink } from "@fortawesome/free-solid-svg-icons/faLink";
 import clsx from "clsx";
 import { motion } from "framer-motion";
-import { Check, ChevronsUpDown, Gift, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Gift, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -74,7 +74,8 @@ interface Props {
 const AdminNavItems = ({ toggleMobileNav }: Props) => {
 	const pathname = usePathname();
 	const [open, setOpen] = useState(false);
-	const { user, sidebarCollapsed, userCapsCount } = useDashboardContext();
+	const { user, sidebarCollapsed, userCapsCount, canSeeEveryonesCaps } =
+		useDashboardContext();
 
 	const showDeveloperDashboard =
 		buildEnv.NEXT_PUBLIC_IS_CAP === "true" && canUseInfra(user.email);
@@ -90,6 +91,16 @@ const AdminNavItems = ({ toggleMobileNav }: Props) => {
 			icon: <CapIcon />,
 			subNav: [],
 		},
+		...(canSeeEveryonesCaps
+			? [
+					{
+						name: "Everyone's Caps",
+						href: "/dashboard/everyone",
+						icon: <Users className="size-4" />,
+						subNav: [],
+					},
+				]
+			: []),
 		{
 			name: "Analytics",
 			href: `/dashboard/analytics`,

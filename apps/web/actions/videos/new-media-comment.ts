@@ -63,7 +63,7 @@ export async function newMediaComment(data: {
 		const videosPolicy = yield* VideosPolicy;
 		return yield* repo
 			.getById(data.videoId)
-			.pipe(Policy.withPublicPolicy(videosPolicy.canView(data.videoId)));
+			.pipe(Policy.withPublicPolicy(videosPolicy.canParticipate(data.videoId)));
 	}).pipe(provideOptionalAuth, EffectRuntime.runPromiseExit);
 
 	if (Exit.isFailure(accessExit) || Option.isNone(accessExit.value))

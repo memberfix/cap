@@ -68,7 +68,7 @@ app.post(
 
 			const maybeVideo = yield* repo
 				.getById(videoId)
-				.pipe(Policy.withPublicPolicy(policy.canView(videoId)));
+				.pipe(Policy.withPublicPolicy(policy.canParticipate(videoId)));
 			if (Option.isNone(maybeVideo)) return yield* new Video.NotFoundError();
 			const [video] = maybeVideo.value;
 

@@ -1,3 +1,4 @@
+import { isInSuperAdminView } from "@cap/database/super-admin";
 import { isEmailAllowedByRestriction } from "@cap/utils";
 import {
 	CurrentUser,
@@ -65,11 +66,19 @@ const decideCanView = (
 	user: Option.Option<CurrentUser["Type"]>,
 	video: ViewableVideo,
 	password: Option.Option<string>,
+	superAdmins: "allowed" | "ignored" = "allowed",
 ) =>
 	Effect.gen(function* () {
 		if (Option.isSome(user)) {
 			const userId = user.value.id;
 			if (userId === video.ownerId) return true;
+			if (
+				superAdmins === "allowed" &&
+				(yield* Effect.promise(() =>
+					isInSuperAdminView(userId, video.id).catch(() => false),
+				))
+			)
+				return true;
 		}
 
 		const spacePasswords = yield* spacesRepo.passwordsForVideo(video.id);
@@ -153,7 +162,11 @@ const decideCanView = (
 		return true;
 	});
 
-export function buildCanView(deps: VideosPolicyDeps, videoId: Video.VideoId) {
+export function buildCanView(
+	deps: VideosPolicyDeps,
+	videoId: Video.VideoId,
+	superAdmins?: "allowed" | "ignored",
+) {
 	return Policy.publicPolicy(
 		Effect.fn(function* (user) {
 			const res = yield* deps.repo.getById(videoId);
@@ -164,7 +177,7 @@ export function buildCanView(deps: VideosPolicyDeps, videoId: Video.VideoId) {
 			}
 
 			const [video, password] = res.value;
-			return yield* decideCanView(deps, user, video, password);
+			return yield* decideCanView(deps, user, video, password, superAdmins);
 		}),
 	);
 }
@@ -190,6 +203,10 @@ export class VideosPolicy extends Effect.Service<VideosPolicy>()(
 			const deps: VideosPolicyDeps = { repo, orgsRepo, spacesRepo };
 
 			const canView = (videoId: Video.VideoId) => buildCanView(deps, videoId);
+
+			// For anything that writes on a Cap: the super admin right is view only.
+			const canParticipate = (videoId: Video.VideoId) =>
+				buildCanView(deps, videoId, "ignored");
 
 			const canViewLoaded = (
 				video: ViewableVideo,
@@ -312,6 +329,7 @@ export class VideosPolicy extends Effect.Service<VideosPolicy>()(
 
 			return {
 				canView,
+				canParticipate,
 				canViewLoaded,
 				canViewLoadedBulk,
 				isOwner,

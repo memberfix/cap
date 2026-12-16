@@ -12,6 +12,10 @@ import {
 	users,
 	videos,
 } from "@cap/database/schema";
+import {
+	capIsInSuperAdminView,
+	getSuperAdminOrganization,
+} from "@cap/database/super-admin";
 import type { Video } from "@cap/web-domain";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
@@ -50,6 +54,7 @@ export async function searchDashboardVideos(
 	}
 
 	const database = db();
+	const superAdminOrganization = await getSuperAdminOrganization(user.id);
 	const escapedQuery = escapeLikePattern(normalizedQuery);
 	const containsPattern = `%${escapedQuery}%`;
 	const startsWithPattern = `${escapedQuery}%`;
@@ -107,6 +112,9 @@ export async function searchDashboardVideos(
 					eq(videos.ownerId, user.id),
 					inArray(videos.id, sharedVideoIds),
 					inArray(videos.id, accessibleSpaceVideoIds),
+					superAdminOrganization
+						? capIsInSuperAdminView(superAdminOrganization)
+						: undefined,
 				),
 			),
 		)

@@ -5,14 +5,20 @@ import {
 	organizations,
 	spaces,
 	spaceVideos,
+	users,
 	videos,
 } from "@cap/database/schema";
+import {
+	capIsInSuperAdminView,
+	capMatchesSearch,
+	getSuperAdminOrganization,
+} from "@cap/database/super-admin";
 import {
 	resolveEffectiveVideoRules,
 	Storage,
 	VideosRepo,
 } from "@cap/web-backend";
-import type { User } from "@cap/web-domain";
+import type { Organisation, User } from "@cap/web-domain";
 import { Video } from "@cap/web-domain";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { Effect, Option } from "effect";
@@ -29,10 +35,22 @@ import { runPromise } from "./server";
 const maxList = 20;
 const maxCues = 30;
 
+const readableByMcp = (
+	userId: User.UserId,
+	superAdminOrganization: Organisation.OrganisationId | null,
+) =>
+	superAdminOrganization
+		? or(
+				eq(videos.ownerId, userId),
+				capIsInSuperAdminView(superAdminOrganization),
+			)
+		: eq(videos.ownerId, userId);
+
 export const listMcpCaps = async (
 	userId: User.UserId,
 	input: { search?: string; cursor?: string },
 ) => {
+	const superAdminOrganization = await getSuperAdminOrganization(userId);
 	const search = input.search?.trim();
 	if (search && search.length > 80)
 		throw new Error("Search must be 80 characters or less");
@@ -46,15 +64,17 @@ export const listMcpCaps = async (
 			createdAt: videos.createdAt,
 			updatedAt: videos.updatedAt,
 			transcriptionStatus: videos.transcriptionStatus,
+			ownerName: users.name,
 		})
 		.from(videos)
 		.innerJoin(organizations, eq(videos.orgId, organizations.id))
+		.leftJoin(users, eq(videos.ownerId, users.id))
 		.where(
 			and(
-				eq(videos.ownerId, userId),
+				readableByMcp(userId, superAdminOrganization),
 				isNull(organizations.tombstoneAt),
 				search
-					? sql`${videos.name} LIKE ${`%${escapeAgentLikePattern(search)}%`} ESCAPE '!'`
+					? capMatchesSearch(`%${escapeAgentLikePattern(search)}%`)
 					: undefined,
 				cursor
 					? or(
@@ -75,6 +95,7 @@ export const listMcpCaps = async (
 		caps: page.map((row) => ({
 			id: row.id,
 			title: row.name,
+			...(superAdminOrganization ? { owner: row.ownerName } : {}),
 			durationSeconds: row.duration,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -91,8 +112,9 @@ export const listMcpCaps = async (
 	};
 };
 
-const getOwnedCap = async (userId: User.UserId, id: string) => {
+const getReadableCap = async (userId: User.UserId, id: string) => {
 	if (!/^[A-Za-z0-9_-]{5,128}$/.test(id)) return null;
+	const superAdminOrganization = await getSuperAdminOrganization(userId);
 	const [row] = await db()
 		.select({
 			id: videos.id,
@@ -111,7 +133,7 @@ const getOwnedCap = async (userId: User.UserId, id: string) => {
 		.where(
 			and(
 				eq(videos.id, Video.VideoId.make(id)),
-				eq(videos.ownerId, userId),
+				readableByMcp(userId, superAdminOrganization),
 				isNull(organizations.tombstoneAt),
 			),
 		)
@@ -120,7 +142,7 @@ const getOwnedCap = async (userId: User.UserId, id: string) => {
 };
 
 export const getMcpCap = async (userId: User.UserId, id: string) => {
-	const row = await getOwnedCap(userId, id);
+	const row = await getReadableCap(userId, id);
 	if (!row) return null;
 	return {
 		id: row.id,
@@ -137,8 +159,9 @@ export const getMcpCapContext = async (
 	userId: User.UserId,
 	id: string,
 	query?: string,
+	cueOffset = 0,
 ) => {
-	const row = await getOwnedCap(userId, id);
+	const row = await getReadableCap(userId, id);
 	if (!row) return null;
 	const search = query?.trim().toLowerCase();
 	if (search && search.length > 80)
@@ -193,12 +216,14 @@ export const getMcpCapContext = async (
 		url: `${mcpIssuer()}/s/${row.id}`,
 		summary,
 		transcriptStatus,
-		cues: matching.slice(0, maxCues).map((cue) => ({
+		cues: matching.slice(cueOffset, cueOffset + maxCues).map((cue) => ({
 			startMs: cue.startMs,
 			endMs: cue.endMs,
 			text: cue.text.slice(0, 1_000),
 			url: `${mcpIssuer()}/s/${row.id}?t=${Math.floor(cue.startMs / 1_000)}`,
 		})),
-		hasMoreCues: matching.length > maxCues,
+		hasMoreCues: matching.length > cueOffset + maxCues,
+		nextCueOffset:
+			matching.length > cueOffset + maxCues ? cueOffset + maxCues : null,
 	};
 };

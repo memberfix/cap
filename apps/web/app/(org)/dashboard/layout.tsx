@@ -1,6 +1,7 @@
 import { db } from "@cap/database";
 import { getCurrentUser } from "@cap/database/auth/session";
 import { organizationInvites } from "@cap/database/schema";
+import { getSuperAdminOrganization } from "@cap/database/super-admin";
 import { userIsPro } from "@cap/utils";
 import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -61,6 +62,10 @@ export default async function DashboardLayout({
 				})
 			: null;
 
+	const superAdminOrganizationPromise = getSuperAdminOrganization(
+		user.id,
+	).catch(() => null);
+
 	const pendingInviteId = await pendingInviteIdPromise;
 	if (pendingInviteId) redirect(`/invite/${pendingInviteId}`);
 
@@ -113,6 +118,7 @@ export default async function DashboardLayout({
 				<DashboardContexts
 					organizationSettings={organizationSettings}
 					userCapsCount={userCapsCount}
+					canSeeEveryonesCaps={(await superAdminOrganizationPromise) !== null}
 					organizationData={organizationSelect}
 					activeOrganization={activeOrganization || null}
 					spacesData={spacesData}

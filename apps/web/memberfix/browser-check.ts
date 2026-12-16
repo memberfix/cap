@@ -139,7 +139,40 @@ try {
 	);
 	await admin.getByRole("link", { name: "Source code" }).waitFor();
 	await admin.screenshot({ path: `${shots}/9-admin-link.png`, fullPage: true });
-	console.log("Personal works in the browser");
+	const seen = caps.filter((cap) => !personal.includes(cap.name));
+	const everyone = await admin.goto(`${base}/dashboard/everyone`);
+	assert.equal(everyone?.status(), 200);
+	await admin.getByText("2 Caps", { exact: true }).waitFor();
+	for (const cap of seen) await admin.getByText(cap.name).first().waitFor();
+	const everyoneHtml = (await everyone?.text()) ?? "";
+	for (const cap of caps.filter((cap) => personal.includes(cap.name)))
+		assert(!everyoneHtml.includes(cap.id) && !everyoneHtml.includes(cap.name));
+	await admin.screenshot({ path: `${shots}/10-everyone.png` });
+	await admin.getByRole("link", { name: "Everyone's Caps" }).waitFor();
+
+	await admin.getByLabel("Search titles and summaries").fill("topic2");
+	await admin.getByLabel("Member").selectOption(people.owner.id);
+	await admin.getByRole("button", { name: "Search", exact: true }).click();
+	await admin.getByText("1 Cap", { exact: true }).waitFor();
+	await admin.screenshot({ path: `${shots}/11-everyone-search.png` });
+
+	const privateCap = caps[0];
+	assert(privateCap);
+	await admin.goto(`${base}/s/${privateCap.id}`);
+	await admin.getByText(privateCap.name).first().waitFor();
+	await admin.screenshot({ path: `${shots}/12-admin-private.png` });
+
+	const denied = await owner.goto(`${base}/dashboard/everyone`);
+	assert.equal(await owner.getByText("Everyone's Caps").count(), 0);
+	assert(!((await denied?.text()) ?? "").includes("Search titles"));
+
+	const adminPhone = await signIn(people.admin, {
+		viewport: { width: 390, height: 844 },
+	});
+	await adminPhone.goto(`${base}/dashboard/everyone`);
+	await adminPhone.getByText("2 Caps", { exact: true }).waitFor();
+	await adminPhone.screenshot({ path: `${shots}/13-everyone-phone.png` });
+	console.log("Personal and Everyone's Caps work in the browser");
 } catch (error) {
 	failed = error;
 	await owner.screenshot({ path: `${shots}/failed.png` });

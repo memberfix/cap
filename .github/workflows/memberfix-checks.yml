@@ -49,7 +49,7 @@ jobs:
       - name: Personal Caps on MySQL
         env:
           CAP_PERSONAL_TEST_DATABASE_URL: mysql://root@127.0.0.1:3306/cap
-        run: bun run --cwd apps/web test __tests__/integration/personal-caps-database.test.ts
+        run: bun run --cwd apps/web test __tests__/integration/personal-caps-database.test.ts __tests__/integration/super-admin-database.test.ts
 
   browser:
     name: Browser
@@ -72,6 +72,8 @@ jobs:
       S3_PUBLIC_ENDPOINT: http://127.0.0.1:9
       S3_INTERNAL_ENDPOINT: http://127.0.0.1:9
       NODE_OPTIONS: --max-old-space-size=8192
+      CAP_SUPER_ADMIN_EMAILS: admin@cap.test
+      CAP_SUPER_ADMIN_ORG_ID: org000000000001
     steps:
       - uses: actions/checkout@v4
         with:

@@ -34,12 +34,14 @@ export function DashboardContexts({
 	initialSidebarCollapsed,
 	referClicked,
 	shareableLinkUsage,
+	canSeeEveryonesCaps,
 }: {
 	children: React.ReactNode;
 	organizationData: SharedContext["organizationData"];
 	activeOrganization: SharedContext["activeOrganization"];
 	spacesData: SharedContext["spacesData"];
 	userCapsCount: SharedContext["userCapsCount"];
+	canSeeEveryonesCaps: boolean;
 	organizationSettings: SharedContext["organizationSettings"];
 	userPreferences: SharedContext["userPreferences"];
 	anyNewNotifications: boolean;
@@ -143,6 +145,7 @@ export function DashboardContexts({
 					activeOrganization,
 					spacesData,
 					userCapsCount,
+					canSeeEveryonesCaps,
 					anyNewNotifications,
 					userPreferences,
 					organizationSettings,

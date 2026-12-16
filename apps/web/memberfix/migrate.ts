@@ -37,8 +37,15 @@ if (process.argv.includes("--seed")) {
 	);
 	for (const [index, cap] of caps.entries()) {
 		await connection.query(
-			`INSERT INTO videos (id, ownerId, orgId, name, source, duration, width, height, createdAt) VALUES (?, ?, ?, ?, '{"type":"desktopMP4"}', 95, 1920, 1080, NOW())`,
-			[cap.id, owner.id, orgId, cap.name],
+			`INSERT INTO videos (id, ownerId, orgId, name, source, duration, width, height, createdAt, public, metadata) VALUES (?, ?, ?, ?, '{"type":"desktopMP4"}', 95, 1920, 1080, NOW(), ?, ?)`,
+			[
+				cap.id,
+				owner.id,
+				orgId,
+				cap.name,
+				index > 0,
+				JSON.stringify({ summary: `Notes about Topic${index + 1}` }),
+			],
 		);
 		await connection.query(
 			"INSERT INTO space_videos (id, spaceId, videoId, addedById) VALUES (?, ?, ?, ?)",

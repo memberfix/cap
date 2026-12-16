@@ -66,7 +66,7 @@ export async function newComment(data: {
 				.from(videos)
 				.where(eq(videos.id, videoId))
 				.limit(1),
-		).pipe(Policy.withPublicPolicy(videosPolicy.canView(videoId)));
+		).pipe(Policy.withPublicPolicy(videosPolicy.canParticipate(videoId)));
 	}).pipe(provideOptionalAuth, EffectRuntime.runPromiseExit);
 
 	if (Exit.isFailure(accessExit)) {
