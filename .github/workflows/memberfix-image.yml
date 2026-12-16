@@ -1,0 +1,80 @@
+name: MemberFix image
+
+# Pull requests build and start the image. main also publishes it as
+# ghcr.io/memberfix/cap-web:sha-<commit>. Releases use the digest in the summary.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memberfix-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/memberfix/cap-web:sha-${{ github.sha }}
+
+jobs:
+  build:
+    name: Build and start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: cap
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s
+          --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build settings
+        run: |
+          echo "WEB_URL=http://localhost:3000" > .env
+          echo "NEXT_PUBLIC_DOCKER_BUILD=true" >> .env
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/memberfix/cap
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+      - name: Start it on an empty database
+        run: |
+          docker run -d --name web --network host \
+            -e DATABASE_URL=mysql://root@127.0.0.1:3306/cap \
+            -e WEB_URL=http://localhost:3000 -e NEXTAUTH_URL=http://localhost:3000 \
+            -e NEXTAUTH_SECRET=memberfix-checks-only \
+            -e DATABASE_ENCRYPTION_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff \
+            -e CAP_AWS_BUCKET=cap -e CAP_AWS_REGION=auto -e CAP_AWS_ACCESS_KEY=test -e CAP_AWS_SECRET_KEY=test \
+            -e S3_PUBLIC_ENDPOINT=http://127.0.0.1:9 -e S3_INTERNAL_ENDPOINT=http://127.0.0.1:9 "$IMAGE"
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/login && ok=1 && break; sleep 2; done
+          docker logs web 2>&1 | tail -30
+          test "${ok:-}" = 1
+      - name: Publish
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE"
+          echo "Release image: \`$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")\`" | tee -a "$GITHUB_STEP_SUMMARY"

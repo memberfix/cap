@@ -39,6 +39,7 @@ import {
 import { FontAwesomeIcon } from "@/components/FontAwesomeIcon";
 import { NewOrganization } from "@/components/forms/NewOrganization";
 import { SignedImageUrl } from "@/components/SignedImageUrl";
+import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { Tooltip } from "@/components/Tooltip";
 import { UsageButton } from "@/components/UsageButton";
 import { canUseInfra } from "@/lib/infra-access";
@@ -499,7 +500,8 @@ const AdminNavItems = ({ toggleMobileNav }: Props) => {
 						)}
 						{!sidebarCollapsed && (
 							<p className="px-3 mt-1 text-[11px] truncate text-gray-9">
-								Cap Software, Inc. {new Date().getFullYear()}
+								Cap Software, Inc. {new Date().getFullYear()} ·{" "}
+								<SourceCodeLink className="underline hover:text-gray-12" />
 							</p>
 						)}
 					</div>

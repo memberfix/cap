@@ -23,6 +23,7 @@ import {
 } from "react";
 import type { OrganizationSettings } from "@/app/(org)/dashboard/dashboard-data";
 import { SignedImageUrl } from "@/components/SignedImageUrl";
+import { SourceCodeLink } from "@/components/SourceCodeLink";
 import type { ShareDashboardDestination } from "@/lib/share-dashboard-destination";
 import {
 	VideoStatusNotFoundError,
@@ -1155,6 +1156,11 @@ export const Share = ({
 											</motion.div>
 										)}
 									</AnimatePresence>
+									{view === "classic" && (
+										<p className="mt-6 text-xs text-center text-gray-10">
+											<SourceCodeLink className="underline hover:text-gray-12" />
+										</p>
+									)}
 								</div>
 							</div>
 						</div>

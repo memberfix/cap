@@ -137,7 +137,8 @@ try {
 		await admin.getByRole("button", { name: /^Personal:/ }).count(),
 		0,
 	);
-	await admin.screenshot({ path: `${shots}/9-admin-link.png` });
+	await admin.getByRole("link", { name: "Source code" }).waitFor();
+	await admin.screenshot({ path: `${shots}/9-admin-link.png`, fullPage: true });
 	console.log("Personal works in the browser");
 } catch (error) {
 	failed = error;
